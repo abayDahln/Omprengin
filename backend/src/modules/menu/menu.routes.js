@@ -1,0 +1,65 @@
+import { Router } from "express";
+import multer from "multer";
+import { z } from "zod";
+import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { AppError, asyncRoute } from "../../utils/errors.js";
+import { LOGISTICS_STATUS_KEYS } from "../../utils/domain.js";
+import {
+  deleteMenuImage,
+  getTodayMenu,
+  updateMenuLogistics,
+  uploadMenuImage,
+  upsertMenu,
+} from "./menu.service.js";
+
+const router = Router();
+const idParams = z.object({ id: z.coerce.number().int().positive() });
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// Memory storage: the file is re-encoded by sharp before anything touches the disk.
+// The MIME check is only a cheap first filter; sharp verifies the real content.
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 },
+  fileFilter: (_req, file, cb) => cb(null, ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)),
+}).single("image");
+
+const menuSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  menu_name: z.string().trim().min(2).max(180),
+  total_produced: z.coerce.number().int().nonnegative().max(1_000_000),
+  calories: z.coerce.number().nonnegative().max(999_999),
+  protein: z.coerce.number().nonnegative().max(999_999),
+  carbohydrates: z.coerce.number().nonnegative().max(999_999),
+  allergens: z.string().trim().max(5000).nullable().optional(),
+  safe_until: z.iso.datetime({ offset: true }),
+  image_url: z.url().max(2000).nullable().optional(),
+  logistics_status: z.enum(LOGISTICS_STATUS_KEYS).optional(),
+});
+
+router.get("/today", requireAuth, asyncRoute(async (_req, res) => {
+  res.json({ menu: await getTodayMenu() });
+}));
+
+router.post("/", requireAuth, requireRole("KITCHEN_ADMIN"), asyncRoute(async (req, res) => {
+  res.json({ menu: await upsertMenu(menuSchema.parse(req.body), req.user.id) });
+}));
+
+router.patch("/:id/logistics", requireAuth, requireRole("KITCHEN_ADMIN", "SUPERVISOR"), asyncRoute(async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  const { logistics_status: status } = z.object({ logistics_status: z.enum(LOGISTICS_STATUS_KEYS) }).parse(req.body);
+  res.json({ menu: await updateMenuLogistics(id, status) });
+}));
+
+router.post("/:id/image", requireAuth, requireRole("KITCHEN_ADMIN"), imageUpload, asyncRoute(async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  if (!req.file) throw new AppError(400, "Send a JPEG, PNG, or WebP file in the \"image\" form field.");
+  res.json({ menu: await uploadMenuImage(id, req.file.buffer) });
+}));
+
+router.delete("/:id/image", requireAuth, requireRole("KITCHEN_ADMIN"), asyncRoute(async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  res.json({ menu: await deleteMenuImage(id) });
+}));
+
+export default router;

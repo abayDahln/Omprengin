@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets (commit only .env.example)
+.env
+.env.*
+!.env.example
+
+# Build output and caches
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Backend: generated Prisma Client and uploaded files
+backend/src/generated/
+backend/uploads/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Local editor / OS / tool files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+.claude/settings.local.json
+.codegraph/
+
+# Local document backups and Office lock files
+docs/_backup_*/
+~$*
+*.drawio.bkp
+*.drawio.dtmp

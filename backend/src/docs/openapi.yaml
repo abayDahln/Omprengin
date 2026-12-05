@@ -1,0 +1,927 @@
+openapi: 3.0.3
+info:
+  title: Omprengin API
+  version: 0.1.0
+  description: API for meal-container distribution at one school served by one kitchen.
+servers:
+  - url: /
+    description: The currently open API server
+tags:
+  - name: Health
+  - name: Auth
+  - name: Classes
+  - name: Enrollments
+  - name: Menus
+  - name: QR Sessions
+  - name: Distributions
+  - name: Admin
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check API health
+      responses:
+        '200':
+          description: The API is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a student, teacher, or staff account
+      description: Public registration creates a meal recipient. Students (default role) must provide class_id and get an active enrollment; teachers and staff have no class and must not send class_id. Supervisor and kitchen admin accounts cannot be self-registered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Student account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and issue a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the current account profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/classes:
+    get:
+      tags: [Classes]
+      summary: List classes available for enrollment
+      responses:
+        '200':
+          description: Class list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  classes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Class'
+    post:
+      tags: [Classes]
+      summary: Create a class
+      security:
+        - bearerAuth: []
+      x-required-role: supervisor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateClassRequest'
+      responses:
+        '201':
+          description: Class created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  class:
+                    $ref: '#/components/schemas/Class'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/enrollments:
+    get:
+      tags: [Enrollments]
+      summary: List active students in a class
+      security:
+        - bearerAuth: []
+      x-required-role: supervisor
+      parameters:
+        - in: query
+          name: class_id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Active class enrollments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enrollments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Enrollment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/enrollments/promote:
+    post:
+      tags: [Enrollments]
+      summary: Promote a student to another class
+      description: The current enrollment is marked completed and a new active enrollment is created.
+      security:
+        - bearerAuth: []
+      x-required-role: supervisor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, to_class_id]
+              properties:
+                user_id:
+                  type: integer
+                  minimum: 1
+                to_class_id:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          description: New class enrollment created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enrollment:
+                    $ref: '#/components/schemas/Enrollment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/menus/today:
+    get:
+      tags: [Menus]
+      summary: Get today's menu
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Today's menu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  menu:
+                    $ref: '#/components/schemas/Menu'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No menu is available for today
+  /api/menus:
+    post:
+      tags: [Menus]
+      summary: Create or update a daily menu
+      security:
+        - bearerAuth: []
+      x-required-role: kitchen_admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MenuRequest'
+      responses:
+        '200':
+          description: Menu saved
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/menus/{id}/image:
+    post:
+      tags: [Menus]
+      summary: Upload or replace the menu image
+      description: >-
+        Accepts one JPEG, PNG, or WebP file (max 5 MB). The image is validated by content,
+        re-encoded to WebP (max 1200 px per side), and stripped of metadata (EXIF/GPS).
+        The previous uploaded image is deleted. The returned imageUrl is a path under /uploads
+        that must be prefixed with the API origin.
+      security:
+        - bearerAuth: []
+      x-required-role: kitchen_admin
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        200:
+          description: Image saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  menu:
+                    $ref: #/components/schemas/Menu
+        400:
+          $ref: #/components/responses/BadRequest
+        401:
+          $ref: #/components/responses/Unauthorized
+        403:
+          $ref: #/components/responses/Forbidden
+        404:
+          description: Menu not found
+        413:
+          description: The image is larger than 5 MB
+    delete:
+      tags: [Menus]
+      summary: Remove the menu image
+      security:
+        - bearerAuth: []
+      x-required-role: kitchen_admin
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        200:
+          description: Image removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  menu:
+                    $ref: #/components/schemas/Menu
+        401:
+          $ref: #/components/responses/Unauthorized
+        403:
+          $ref: #/components/responses/Forbidden
+        404:
+          description: Menu not found
+  /api/menus/{id}/logistics:
+    patch:
+      tags: [Menus]
+      summary: Update a menu's logistics status
+      description: A kitchen administrator or supervisor updates the logistics progress, from initial activity through container return.
+      security:
+        - bearerAuth: []
+      x-required-role: kitchen_admin or supervisor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [logistics_status]
+              properties:
+                logistics_status:
+                  $ref: '#/components/schemas/LogisticsStatus'
+      responses:
+        '200':
+          description: Logistics status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  menu:
+                    $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Menu not found
+  /api/qr/generate:
+    post:
+      tags: [QR Sessions]
+      summary: Create a pickup or return QR session
+      security:
+        - bearerAuth: []
+      x-required-role: supervisor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [PICKUP, RETURN]
+                  example: PICKUP
+      responses:
+        '201':
+          description: Session created; the raw token is returned only in this response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session:
+                    $ref: '#/components/schemas/QrSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/distributions/my-class:
+    get:
+      tags: [Distributions]
+      summary: Get the student's class distribution status for today
+      security:
+        - bearerAuth: []
+      x-required-role: student, teacher, or staff
+      responses:
+        '200':
+          description: Active class and today's distribution
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  class:
+                    $ref: '#/components/schemas/Class'
+                  distribution:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/Distribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/distributions/mine:
+    get:
+      tags: [Distributions]
+      summary: Get the teacher's or staff member's personal distribution for today
+      security:
+        - bearerAuth: []
+      x-required-role: teacher or staff
+      responses:
+        '200':
+          description: Personal capacity (always 1) and today's distribution
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  capacity:
+                    type: integer
+                    example: 1
+                  distribution:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/Distribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/distributions/claim:
+    post:
+      tags: [Distributions]
+      summary: Record a container pickup
+      description: Students share their class quota (student_capacity). Teachers and staff have no class and may pick up one container for themselves per day. distribution_id is optional; if omitted, today's distribution is created automatically.
+      security:
+        - bearerAuth: []
+      x-required-role: student, teacher, or staff
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DistributionActionRequest'
+      responses:
+        '201':
+          description: Pickup recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  distribution:
+                    $ref: '#/components/schemas/Distribution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/distributions/return:
+    post:
+      tags: [Distributions]
+      summary: Record a container return
+      description: The return quantity cannot exceed the pickup quantity. Status becomes PARTIALLY_RETURNED until all containers are back, then RETURNED.
+      security:
+        - bearerAuth: []
+      x-required-role: student
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DistributionActionRequest'
+      responses:
+        '201':
+          description: Return recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  distribution:
+                    $ref: '#/components/schemas/Distribution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/distributions/close-day:
+    post:
+      tags: [Distributions]
+      summary: Close the day and flag missing containers
+      description: Marks every distribution of the date whose returned total is below the picked-up total as DISCREPANCY. Idempotent. A later return that settles the total still changes the status to RETURNED.
+      security:
+        - bearerAuth: []
+      x-required-role: supervisor
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date:
+                  type: string
+                  format: date
+                  description: Defaults to today in the Asia/Jakarta time zone
+      responses:
+        '200':
+          description: Day closed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  discrepancies_marked:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/recap:
+    get:
+      tags: [Admin]
+      summary: Get the distribution recap
+      security:
+        - bearerAuth: []
+      x-required-role: kitchen_admin or supervisor
+      parameters:
+        - in: query
+          name: date
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Defaults to today in the Asia/Jakarta time zone
+        - in: query
+          name: class_id
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Summary and distribution list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  date:
+                    type: string
+                    format: date
+                  summary:
+                    type: object
+                    properties:
+                      picked_up:
+                        type: integer
+                      returned:
+                        type: integer
+                      missing:
+                        type: integer
+                      classes:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                          picked_up:
+                            type: integer
+                          returned:
+                            type: integer
+                          missing:
+                            type: integer
+                      teachers_and_staff:
+                        type: object
+                        properties:
+                          count:
+                            type: integer
+                          picked_up:
+                            type: integer
+                          returned:
+                            type: integer
+                          missing:
+                            type: integer
+                  distributions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Distribution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [STUDENT, TEACHER, STAFF, SUPERVISOR, KITCHEN_ADMIN]
+    Class:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        gradeLevel:
+          type: integer
+        academicYear:
+          type: string
+        studentCapacity:
+          type: integer
+    Enrollment:
+      type: object
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+          enum: [ACTIVE, COMPLETED, TRANSFERRED]
+        user:
+          $ref: '#/components/schemas/User'
+        class:
+          $ref: '#/components/schemas/Class'
+    QrSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+          format: date
+        type:
+          type: string
+          enum: [PICKUP, RETURN]
+        expiresAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+    Distribution:
+      type: object
+      properties:
+        id:
+          type: integer
+        classId:
+          type: integer
+          nullable: true
+          description: Set for class (student) distributions
+        userId:
+          type: integer
+          nullable: true
+          description: Set for personal teacher/staff distributions
+        menuId:
+          type: integer
+        date:
+          type: string
+          format: date
+        totalPickedUp:
+          type: integer
+        totalReturned:
+          type: integer
+        status:
+          type: string
+          enum: [NOT_PICKED_UP, PARTIAL, FULFILLED, PARTIALLY_RETURNED, RETURNED, DISCREPANCY]
+          description: DISCREPANCY is set only by POST /api/distributions/close-day when containers are still missing.
+        logs:
+          type: array
+          items:
+            type: object
+        menu:
+          type: object
+          properties:
+            id:
+              type: integer
+            menuName:
+              type: string
+            totalProduced:
+              type: integer
+            logisticsStatus:
+              $ref: '#/components/schemas/LogisticsStatus'
+    RegisterRequest:
+      type: object
+      required: [name, email, password]
+      properties:
+        role:
+          type: string
+          enum: [student, teacher, staff]
+          default: student
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 200
+        class_id:
+          type: integer
+          minimum: 1
+          description: Required for students; forbidden for teachers and staff
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        token:
+          type: string
+    CreateClassRequest:
+      type: object
+      required: [name, grade_level, academic_year, student_capacity]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        grade_level:
+          type: integer
+          minimum: 1
+        academic_year:
+          type: string
+          example: 2026/2027
+        student_capacity:
+          type: integer
+          minimum: 1
+    Menu:
+      type: object
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+          format: date
+        menuName:
+          type: string
+        totalProduced:
+          type: integer
+        calories:
+          type: string
+        protein:
+          type: string
+        carbohydrates:
+          type: string
+        allergens:
+          type: string
+          nullable: true
+        safeUntil:
+          type: string
+          format: date-time
+        imageUrl:
+          type: string
+          nullable: true
+          description: Either an uploaded image path (/uploads/menus/<random>.webp, prefix with the API origin) or an external URL.
+        logisticsStatus:
+          $ref: '#/components/schemas/LogisticsStatus'
+    MenuRequest:
+      type: object
+      required: [date, menu_name, total_produced, calories, protein, carbohydrates, safe_until]
+      properties:
+        date:
+          type: string
+          format: date
+        menu_name:
+          type: string
+          maxLength: 180
+        total_produced:
+          type: integer
+          minimum: 0
+        calories:
+          type: number
+          minimum: 0
+        protein:
+          type: number
+          minimum: 0
+        carbohydrates:
+          type: number
+          minimum: 0
+        allergens:
+          type: string
+          nullable: true
+        safe_until:
+          type: string
+          format: date-time
+        image_url:
+          type: string
+          format: uri
+          nullable: true
+          description: Omit to keep the current image (e.g. one uploaded via /api/menus/{id}/image), null to remove it, or an external URL to replace it.
+        logistics_status:
+          $ref: '#/components/schemas/LogisticsStatus'
+    LogisticsStatus:
+      type: string
+      enum:
+        - no_activity
+        - cooking
+        - in_transit
+        - arrived
+        - containers_returned
+    DistributionActionRequest:
+      type: object
+      required: [qr_token, quantity]
+      properties:
+        qr_token:
+          type: string
+          description: Raw token returned when the QR session is created
+        distribution_id:
+          type: integer
+          minimum: 1
+          description: Optional; today's distribution is created automatically when omitted
+        quantity:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Teachers and staff can only record 1
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+  responses:
+    BadRequest:
+      description: The request is invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: The token is missing or invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: The user's role does not have access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Capacity or data state conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    TooManyRequests:
+      description: Rate limit exceeded; see the RateLimit and Retry-After headers
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
