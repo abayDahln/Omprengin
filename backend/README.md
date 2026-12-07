@@ -1,6 +1,6 @@
 # Omprengin API
 
-REST API for the Omprengin MVP: one kitchen, one school, daily menus, QR sessions, and container pickup and return tracking.
+REST API for the Omprengin MVP: one kitchen, one school, daily menus, per-staff QR sessions, and approval-based container pickup and return tracking.
 
 ## Requirements
 
@@ -10,72 +10,196 @@ REST API for the Omprengin MVP: one kitchen, one school, daily menus, QR session
 ## Run locally
 
 1. Copy `.env.example` to `.env`, replace `YOUR_POSTGRES_PASSWORD` in `DATABASE_URL` with the PostgreSQL password, and set `JWT_SECRET`. URL-encode reserved characters such as `@`, `:`, `/`, or `#` in the password.
-2. Install dependencies: `npm install`
-3. Apply the migrations: `npm run db:migrate`
-4. Start the server: `npm run dev`
+2. Install dependencies: `npm install`.
+3. Apply the migrations: `npm run db:deploy`.
+4. Insert the 21 classes, 1 Admin Dapur, 5 Staff Sekolah, and 21 demo students: `npm run db:seed`.
+5. Start the server: `npm run dev`.
 
 `npm run dev` runs `prisma generate` first so the generated Prisma Client is available before the server starts.
 
-The server listens at `http://localhost:5000`. `GET /api/health` does not require authentication.
+The server listens at `http://localhost:5000`. `GET /api/health` does not require authentication. Interactive API documentation is at `http://localhost:5000/swagger`.
 
-Interactive API documentation and requests are available at `http://localhost:5000/api-docs`. The OpenAPI document is available at `http://localhost:5000/api-docs/openapi.json`. Use **Authorize** in Swagger UI and enter a JWT to try protected endpoints.
+## Roles
 
-## Create operational accounts
+| Role | Can do |
+| --- | --- |
+| `ADMIN_DAPUR` | Manage the menu, total MBG, photo, and logistics status. Cannot request or receive MBG. |
+| `STAFF_SEKOLAH` | Manage classes and students, generate their own QR, scan for students/other staff, review requests for their own QR, see the recap, and close the day. |
+| `SISWA` | Request pickup/return for their own class, view their class distribution, and change their own password. |
 
-Public registration creates meal recipients only: students, teachers, and staff. Create supervisor and kitchen administrator accounts with the local command so users cannot assign themselves elevated roles. Set `NEW_USER_NAME`, `NEW_USER_EMAIL`, `NEW_USER_PASSWORD`, and `NEW_USER_ROLE` (`supervisor` or `kitchen_admin`), then run `npm run user:create`.
+Public registration creates **SISWA** accounts only, requires a unique `username` and an existing `class_id`, and does not collect an email. There is no public staff/admin registration and no staff-management API. Staff and Admin Dapur accounts are created with the seed or `npm run user:create`.
 
-Students register with `POST /api/auth/register` using `name`, `email`, `password`, and `class_id` (create classes first through the supervisor API or Prisma Studio). Teachers and staff register with `role: "teacher"` or `role: "staff"` and no `class_id`; they have no class and record one container for themselves per day.
+Users can log in with either their username or email. Email is optional and is only added, changed, or removed from the authenticated profile (`PATCH /api/auth/me`).
+
+## Demo data and accounts
+
+`npm run db:seed` is idempotent. It creates:
+
+- 21 classes (grades 10–12: RPL, BR, BD, MP, ML, AKL 1, AKL 2) with capacity 36.
+- 1 Admin Dapur.
+- 5 Staff Sekolah accounts.
+- 21 demo student accounts, one per class. Staff can add more students through the API.
+
+| Role | Username | Email | Password |
+| --- | --- | --- | --- |
+| `ADMIN_DAPUR` | `admin` | `admin@omprengin.local` | `Omprengin123!` |
+| `STAFF_SEKOLAH` | `staff-1` … `staff-5` | `staff-1@omprengin.local` … `staff-5@omprengin.local` | `Omprengin123!` |
+| `SISWA` (10 RPL) | `kelas-10-rpl` | `kelas-10-rpl@omprengin.local` | `Omprengin123!` |
+| `SISWA` (12 AKL 2) | `kelas-12-akl-2` | `kelas-12-akl-2@omprengin.local` | `Omprengin123!` |
+
+Student usernames follow `kelas-<class-name>` and emails follow `kelas-<class-name>@omprengin.local` (spaces become hyphens). Demo passwords are for local development only; change or remove them before deploying.
+
+## Create accounts
+
+Passwords must be 8–128 characters. `NEW_USER_USERNAME` is required. `NEW_USER_EMAIL` is optional for initial provisioning; after the account exists, email changes go through `PATCH /api/auth/me`. Create accounts locally:
+
+```bash
+# Admin Dapur: menu, total MBG, photo, logistics
+NEW_USER_NAME="Admin Dapur 2" NEW_USER_USERNAME="admin2" NEW_USER_EMAIL="admin2@sekolah.id" \
+NEW_USER_PASSWORD="password-kuat" NEW_USER_ROLE=admin_dapur npm run user:create
+
+# Staff Sekolah: classes, students, QR, requests, recap
+NEW_USER_NAME="Staff 6" NEW_USER_USERNAME="staff-6" \
+NEW_USER_PASSWORD="password-kuat" NEW_USER_ROLE=staff_sekolah npm run user:create
+
+# Student: class_id from GET /api/classes; email can be omitted
+NEW_USER_NAME="Siswa 10 RPL" NEW_USER_USERNAME="siswa-10-rpl" \
+NEW_USER_PASSWORD="password-kuat" NEW_USER_ROLE=siswa NEW_USER_CLASS_ID=1 npm run user:create
+```
+
+## Login
+
+Send `identifier` with either the username or the email:
+
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"identifier":"admin","password":"Omprengin123!"}'
+```
+
+`identifier` accepts either a username or an email address. For compatibility, the API also accepts a `username` or `email` field instead, but only one identifier is allowed per request.
+
+## Profile email
+
+Email is not part of registration and is not editable by staff. Any logged-in user can add, change, or clear their own email:
+
+```bash
+curl -X PATCH http://localhost:5000/api/auth/me \
+  -H "Authorization: Bearer <JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@sekolah.id"}'
+```
+
+Send `null` or `""` to remove the email. Emails must be unique when present.
 
 ## Endpoints
 
-All endpoints except health, registration, login, and class listing require `Authorization: Bearer <JWT>`.
+All endpoints except health, registration, login, the class list, and today's menu require `Authorization: Bearer <JWT>`.
 
 | Method | Endpoint | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | Public | Health check |
-| GET | `/api/classes` | Public | List classes for registration |
-| POST | `/api/classes` | `supervisor` | Create a class and set its capacity |
-| GET | `/api/enrollments?class_id=1` | `supervisor` | List active students in a class |
-| POST | `/api/enrollments/promote` | `supervisor` | Move a student to another class |
-| POST | `/api/auth/register` | Public | Create a student account and enrollment |
-| POST | `/api/auth/login` | Public | Authenticate and issue a JWT |
+| POST | `/api/auth/register` | Public | Register a student with a username and existing `class_id` |
+| POST | `/api/auth/login` | Public | Authenticate with username or email and issue a JWT |
 | GET | `/api/auth/me` | Authenticated | Get the current account profile |
-| GET | `/api/menus/today` | Authenticated | Get today's menu and food safety information |
-| POST | `/api/menus` | `kitchen_admin` | Create or update a menu |
-| POST | `/api/menus/:id/image` | `kitchen_admin` | Upload or replace the menu photo (`multipart/form-data`, field `image`) |
-| DELETE | `/api/menus/:id/image` | `kitchen_admin` | Remove the menu photo |
-| PATCH | `/api/menus/:id/logistics` | `kitchen_admin`, `supervisor` | Update menu logistics status |
-| POST | `/api/qr/generate` | `supervisor` | Create a pickup or return QR session |
-| GET | `/api/distributions/my-class` | `student` | Get today's class distribution and logs |
-| GET | `/api/distributions/mine` | `teacher`, `staff` | Get today's personal distribution and logs |
-| POST | `/api/distributions/claim` | `student`, `teacher`, `staff` | Record a container pickup |
-| POST | `/api/distributions/return` | `student`, `teacher`, `staff` | Record a container return |
-| POST | `/api/distributions/close-day` | `supervisor` | Flag classes with missing containers as `DISCREPANCY` |
-| GET | `/api/admin/recap?date=YYYY-MM-DD` | `kitchen_admin`, `supervisor` | Get the school distribution recap |
+| PATCH | `/api/auth/me` | Authenticated | Add, change, or remove the account email |
+| POST | `/api/auth/change-password` | Authenticated | Change the password and revoke all old tokens |
+| POST | `/api/auth/logout` | Authenticated | Revoke all tokens for the account |
+| GET | `/api/classes` | Public | List existing classes (used by registration) |
+| POST | `/api/classes` | Staff | Create a class |
+| PATCH | `/api/classes/:id` | Staff | Update a class name or capacity |
+| GET | `/api/students?class_id=&q=` | Staff | List students |
+| GET | `/api/students/:id` | Staff | Get a student |
+| POST | `/api/students` | Staff | Create a student account |
+| PATCH | `/api/students/:id` | Staff | Update a student or reset the password (email is not editable by staff) |
+| GET | `/api/menus/today` | Public | Get today's menu, photo, nutrition, and logistics status |
+| POST | `/api/menus` | Admin Dapur | Create or update a menu |
+| POST | `/api/menus/:id/image` | Admin Dapur | Upload or replace the menu photo (`multipart/form-data`, field `image`) |
+| DELETE | `/api/menus/:id/image` | Admin Dapur | Remove the menu photo |
+| PATCH | `/api/menus/:id/logistics` | Admin Dapur | Update the menu logistics status |
+| POST | `/api/qr/generate` | Staff | Create this staff member's pickup or return QR |
+| POST | `/api/distribution-requests` | Student/Staff | Create a pending pickup or return request |
+| GET | `/api/distribution-requests` | Staff | List requests for QR sessions generated by this staff member |
+| GET | `/api/distribution-requests/mine` | Student/Staff | List the current account's requests |
+| POST | `/api/distribution-requests/:id/approve` | QR generator | Approve a request and write the distribution |
+| POST | `/api/distribution-requests/:id/reject` | QR generator | Reject a request with a reason |
+| GET | `/api/distributions/my-class` | Student | Get the student's class distribution for today |
+| GET | `/api/distributions/recap?date=YYYY-MM-DD` | Staff | Get the school recap, including staff meals |
+| POST | `/api/distributions/close-day` | Staff | Flag missing containers as `DISCREPANCY` |
 
-Example QR request: `{ "type": "PICKUP" }` or `{ "type": "RETURN" }`.
+There is no delete endpoint for classes or students.
 
-Example pickup or return request: `{ "qr_token": "...", "quantity": 12 }`. `distribution_id` is optional; the API creates a distribution for the class and menu date when it is omitted. There is one distribution per class per day, plus one personal distribution per teacher or staff member per day (capacity 1). Pickups are blocked when the total reaches `student_capacity` and once any return has been recorded. Validation and writes run in one transaction that locks the class's distribution row (`SELECT ... FOR UPDATE`), so concurrent requests cannot exceed class capacity.
+## Distribution flow
 
-Return status is `PARTIALLY_RETURNED` until every container is back (`RETURNED`). A supervisor calls `POST /api/distributions/close-day` at the end of the day to mark remaining shortfalls as `DISCREPANCY`; a later return that settles the total still changes it to `RETURNED`.
+1. Admin Dapur creates the daily menu and sets `total_produced`.
+2. A Staff Sekolah member generates a `PICKUP` or `RETURN` QR. Each staff member has one active QR per date and type; generating a new one expires only that staff member's previous QR.
+3. A student scans the QR and posts `{ "qr_token": "...", "quantity": 12 }`. A staff member can scan for a student or another staff member by adding `requester_id`.
+4. The request becomes `PENDING` and appears only in the queue of the staff member who generated that QR.
+5. Only that staff member can approve or reject. Approval writes the distribution and its audit log.
+6. At the end of the day, a Staff Sekolah member closes the day. Distributions with containers still missing become `DISCREPANCY`.
 
-The raw QR token is returned only when the session is created; the database stores its SHA-256 hash. Creating a new session for the same date and type expires the previous active session.
+Staff rules:
+
+- A staff member cannot scan for themselves.
+- A staff member cannot use their own QR for their own meal. Staff A must use a QR generated by Staff B; Staff B can scan and approve.
+- A staff meal always has quantity 1 and counts toward the daily total.
+- Admin Dapur cannot request or receive MBG.
+
+## Hard cap and concurrency
+
+`DailyMenu.total_produced` is the hard cap for all pickups on that date, including staff meals. Approval runs in one transaction that locks:
+
+- the request row, so it cannot be reviewed twice;
+- the `daily_menus` row, so concurrent approvals for the same date serialize;
+- the class or staff distribution row.
+
+The approval checks both the class capacity (or 1 for staff) and the daily total. Admin Dapur cannot lower `total_produced` below the quantity already picked up. Staff cannot lower a class capacity below the quantity already picked up today.
+
+## Menu payload
+
+`POST /api/menus` creates or updates the menu for a date. `menu_items` is an ordered list of dishes, and nutrition is recorded once for the whole portion.
+
+```json
+{
+  "date": "2026-12-07",
+  "menu_items": ["Nasi Putih", "Ayam Saus Mentega", "Tempe Goreng", "Tumis Buncis", "Anggur"],
+  "total_produced": 1347,
+  "calories": 675.39,
+  "protein": 20.77,
+  "carbohydrates": 49.18,
+  "fat": 45.33,
+  "fiber": 1.55,
+  "safe_until": "2026-12-07T13:00:00+07:00"
+}
+```
+
+- `calories` is energy in kcal; `protein`, `carbohydrates`, `fat`, and `fiber` are grams.
+- `menu_items` is stored as a PostgreSQL `text[]`; the array order is the display order.
+- `image_url` is optional: omit it to keep the current photo, send `null` to remove it, or send a URL to replace it.
+- `logistics_status` is optional: `no_activity`, `cooking`, `in_transit`, `arrived`, or `containers_returned`.
 
 ## Menu images
 
 `POST /api/menus/:id/image` accepts one JPEG, PNG, or WebP file up to 5 MB in the `image` form field. The server checks the real file content with `sharp` (the client MIME type is only a first filter), re-encodes it to WebP with a maximum of 1200 px per side, and drops all metadata, including EXIF/GPS. A typical phone photo becomes about 100–200 KB. Files are saved under `UPLOAD_DIR` (default `backend/uploads/`) with random names. `image_url` stores only the public path (`/uploads/menus/<random>.webp`), and the old file is deleted when the image is replaced or removed. `/uploads` is served with `Cache-Control: immutable` and `Cross-Origin-Resource-Policy: cross-origin`, so the PWA can display images from another origin by prefixing the API base URL.
 
-`POST /api/menus` without `image_url` keeps the current image; `null` removes it; a URL replaces it with an externally hosted image.
-
 > On hosts with an ephemeral disk (for example Render free or Railway without a volume), uploaded files disappear on redeploy. Mount a persistent volume at `UPLOAD_DIR`, or move storage to object storage (Cloudflare R2, Supabase Storage) by replacing `src/utils/menu-images.js`.
 
 ## Security
 
-- Passwords are hashed with Node's native `crypto.scrypt` (runs on the thread pool, so logins do not block other requests).
-- Login is rate limited per IP + email (10 failed attempts per 15 minutes); registration per IP; the whole API has a broad per-IP limit. Set `TRUST_PROXY` when running behind a reverse proxy so the real client IP is used.
-- `helmet` sets security headers. Swagger UI is disabled when `NODE_ENV=production` unless `API_DOCS=true`.
-- Environment variables are validated at startup in `src/config/env.js`.
+- Passwords are 8–128 characters and hashed with Node's native `crypto.scrypt` (runs on the thread pool, so logins do not block other requests). Old hashes are automatically upgraded on successful login.
+- Usernames are 3–30 characters: lowercase letters, numbers, dots, underscores, or hyphens, starting and ending with a letter or number. Email is optional, must be unique when present, and is managed from `PATCH /api/auth/me`.
+- Public student registration is rate limited per IP (100 accounts per hour), which still allows a whole class on one school network. Login is rate limited per IP + username/email (10 failed attempts per 15 minutes) and per IP (50 failed attempts per 15 minutes); the whole API has a broad per-IP limit. Set `TRUST_PROXY` when running behind a reverse proxy so the real client IP is used.
+- JWTs expire after 8 hours and carry a token version. `POST /api/auth/change-password` and `POST /api/auth/logout` increment that version, so every previously issued token is rejected immediately. A staff password reset also revokes the student's old tokens.
+- `helmet` sets security headers. Unauthorized responses include `WWW-Authenticate: Bearer`. Swagger UI is disabled when `NODE_ENV=production` unless `API_DOCS=true`.
+- Environment variables are validated at startup in `src/config/env.js`; production refuses the example `JWT_SECRET` placeholder.
 
 ## Schema notes
 
-The Prisma schema is in `prisma/schema.prisma`. The single-school scope does not use a `schools` table or `school_id` columns. `distribution_logs` stores `qr_session_id` to audit which QR session was used. Class `student_capacity` is the pickup limit; the API does not record attendance. A partial unique index guarantees at most one `ACTIVE` enrollment per student, and `CHECK` constraints enforce non-negative totals, `total_returned <= total_picked_up`, that each distribution belongs to exactly one class or one user, and that personal distributions never exceed one container.
+The Prisma schema is in `prisma/schema.prisma`. The single-school scope does not use a `schools` table or `school_id` columns.
+
+- `users.class_id` is not unique: many students can belong to one class. Students must have a class; Staff Sekolah and Admin Dapur must not.
+- `distributions` belongs to exactly one class or one staff user. A class distribution is unique per class per day and capped at `student_capacity`; a staff distribution is unique per user per day and capped at 1.
+- `distribution_requests` stores the requester, class snapshot, scanner, quantity, QR session, reviewer, status, and rejection reason.
+- `distribution_logs.request_id` links an approved request to the distribution log it produced.
+- QR sessions are unique in practice per `generated_by + date + type`; the API expires only the same staff member's previous active session.
+- `CHECK` constraints enforce non-negative totals, `total_returned <= total_picked_up`, positive quantities, exactly one distribution owner, a staff maximum of 1, and the role/class relationship.

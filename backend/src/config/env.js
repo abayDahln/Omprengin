@@ -25,6 +25,9 @@ if (!parsed.success) {
 }
 
 const raw = parsed.data;
+if (raw.NODE_ENV === "production" && /^replace-with/i.test(raw.JWT_SECRET)) {
+  throw new Error("Invalid environment configuration:\n  JWT_SECRET: replace the example value with a real random secret.");
+}
 const backendRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 export const env = {

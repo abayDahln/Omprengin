@@ -1,7 +1,6 @@
 generator client {
-  provider        = "prisma-client"
-  output          = "../src/generated/prisma"
-  previewFeatures = ["partialIndexes"]
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -9,22 +8,11 @@ datasource db {
 }
 
 enum UserRole {
-  STUDENT       @map("siswa")
-  // Teachers and staff have no class; they pick up and return their own container.
-  TEACHER       @map("guru")
-  STAFF         @map("staff")
-  SUPERVISOR    @map("pengawas")
-  KITCHEN_ADMIN @map("admin_dapur")
+  ADMIN_DAPUR   @map("admin_dapur")
+  STAFF_SEKOLAH @map("staff_sekolah")
+  SISWA         @map("siswa")
 
   @@map("user_role")
-}
-
-enum EnrollmentStatus {
-  ACTIVE      @map("aktif")
-  COMPLETED   @map("lulus")
-  TRANSFERRED @map("pindah")
-
-  @@map("enrollment_status")
 }
 
 enum QrSessionType {
@@ -47,10 +35,18 @@ enum DistributionStatus {
   FULFILLED          @map("terpenuhi")
   PARTIALLY_RETURNED @map("sebagian_dikembalikan")
   RETURNED           @map("dikembalikan")
-  // Set only when a supervisor closes the day with containers still missing.
+  // Set only when a staff member closes the day with containers still missing.
   DISCREPANCY        @map("selisih")
 
   @@map("distribution_status")
+}
+
+enum DistributionRequestStatus {
+  PENDING  @map("menunggu")
+  APPROVED @map("disetujui")
+  REJECTED @map("ditolak")
+
+  @@map("distribution_request_status")
 }
 
 enum LogisticsStatus {
@@ -64,61 +60,54 @@ enum LogisticsStatus {
 }
 
 model User {
-  id               Int               @id @default(autoincrement())
-  name             String            @map("name") @db.VarChar(160)
-  email            String            @unique @db.VarChar(254)
-  passwordHash     String            @map("password_hash") @db.VarChar(255)
-  role             UserRole          @default(STUDENT)
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  enrollments      ClassEnrollment[]
+  id               Int                   @id @default(autoincrement())
+  name             String                @map("name") @db.VarChar(160)
+  // Primary login identifier, always stored lowercase. Email is optional and can also be used to log in.
+  username         String                @unique @db.VarChar(30)
+  email            String?               @unique @db.VarChar(254)
+  passwordHash     String                @map("password_hash") @db.VarChar(255)
+  // Incremented on password change/logout to revoke all previously issued tokens.
+  tokenVersion     Int                   @default(0) @map("token_version")
+  role             UserRole              @default(SISWA)
+  // Students belong to one class; staff and admin dapur accounts have none.
+  classId          Int?                  @map("class_id")
+  class            Class?                @relation(fields: [classId], references: [id], onDelete: Restrict)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   createdMenus     DailyMenu[]
   generatedQr      QrSession[]
-  distributionLogs DistributionLog[]
-  // Personal distributions for teachers and staff.
   distributions    Distribution[]
+  distributionLogs DistributionLog[]
+  requestsMade     DistributionRequest[] @relation("Requester")
+  requestsScanned  DistributionRequest[] @relation("Scanner")
+  requestsReviewed DistributionRequest[] @relation("Reviewer")
 
+  @@index([classId])
   @@map("users")
 }
 
 model Class {
-  id              Int               @id @default(autoincrement())
-  name            String            @db.VarChar(100)
-  gradeLevel      Int               @map("grade_level")
-  academicYear    String            @map("academic_year") @db.VarChar(20)
-  studentCapacity Int               @map("student_capacity")
-  enrollments     ClassEnrollment[]
+  id              Int                   @id @default(autoincrement())
+  name            String                @unique @db.VarChar(100)
+  studentCapacity Int                   @map("student_capacity")
+  users           User[]
   distributions   Distribution[]
+  requests        DistributionRequest[]
 
-  @@index([academicYear, gradeLevel])
   @@map("classes")
-}
-
-model ClassEnrollment {
-  id      Int              @id @default(autoincrement())
-  classId Int              @map("class_id")
-  userId  Int              @map("user_id")
-  status  EnrollmentStatus @default(ACTIVE)
-  class   Class            @relation(fields: [classId], references: [id], onDelete: Restrict)
-  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([classId, userId])
-  // A student can have at most one ACTIVE enrollment; enforced by the database, not just by code.
-  @@unique([userId], map: "class_enrollments_one_active_per_user", where: raw("status = 'aktif'"))
-  @@index([userId, status])
-  @@index([classId, status])
-  @@map("class_enrollments")
 }
 
 model DailyMenu {
   id              Int             @id @default(autoincrement())
   createdBy       Int             @map("created_by")
   date            DateTime        @unique @db.Date
-  menuName        String          @map("menu_name") @db.VarChar(180)
+  // Ordered list of dishes; array order is the display order.
+  menuItems       String[]        @map("menu_items")
   totalProduced   Int             @map("total_produced")
   calories        Decimal         @db.Decimal(8, 2)
   protein         Decimal         @db.Decimal(8, 2)
   carbohydrates   Decimal         @db.Decimal(8, 2)
-  allergens       String?         @db.Text
+  fat             Decimal         @db.Decimal(8, 2)
+  fiber           Decimal         @db.Decimal(8, 2)
   safeUntil       DateTime        @map("safe_until") @db.Timestamptz(6)
   imageUrl        String?         @map("image_url") @db.Text
   logisticsStatus LogisticsStatus @default(NO_ACTIVITY) @map("logistics_status")
@@ -130,21 +119,21 @@ model DailyMenu {
 }
 
 model QrSession {
-  id          Int               @id @default(autoincrement())
-  generatedBy Int               @map("generated_by")
-  date        DateTime          @db.Date
+  id          Int                   @id @default(autoincrement())
+  generatedBy Int                   @map("generated_by")
+  date        DateTime              @db.Date
   type        QrSessionType
-  qrToken     String            @unique @map("qr_token") @db.VarChar(64)
-  expiresAt   DateTime          @map("expires_at") @db.Timestamptz(6)
-  generator   User              @relation(fields: [generatedBy], references: [id], onDelete: Restrict)
+  qrToken     String                @unique @map("qr_token") @db.VarChar(64)
+  expiresAt   DateTime              @map("expires_at") @db.Timestamptz(6)
+  generator   User                  @relation(fields: [generatedBy], references: [id], onDelete: Restrict)
   logs        DistributionLog[]
+  requests    DistributionRequest[]
 
-  @@index([date, type, expiresAt])
+  @@index([generatedBy, date, type, expiresAt])
   @@map("qr_sessions")
 }
 
-/// One row per day per owner. The owner is either a class (students, capped at
-/// student_capacity) or a single teacher/staff user (capped at 1). Exactly one is set (CHECK).
+/// One row per class per day, or one row per staff member per day (capacity 1).
 model Distribution {
   id            Int                @id @default(autoincrement())
   classId       Int?               @map("class_id")
@@ -165,17 +154,46 @@ model Distribution {
   @@map("distributions")
 }
 
+model DistributionRequest {
+  id              Int                       @id @default(autoincrement())
+  qrSessionId     Int                       @map("qr_session_id")
+  requesterId     Int                       @map("requester_id")
+  classId         Int?                      @map("class_id")
+  scannedById     Int                       @map("scanned_by_id")
+  quantity        Int
+  status          DistributionRequestStatus @default(PENDING)
+  reviewedById    Int?                      @map("reviewed_by_id")
+  reviewedAt      DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason String?                   @map("rejection_reason") @db.Text
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  qrSession       QrSession                 @relation(fields: [qrSessionId], references: [id], onDelete: Restrict)
+  requester       User                      @relation("Requester", fields: [requesterId], references: [id], onDelete: Restrict)
+  class           Class?                    @relation(fields: [classId], references: [id], onDelete: Restrict)
+  scannedBy       User                      @relation("Scanner", fields: [scannedById], references: [id], onDelete: Restrict)
+  reviewedBy      User?                     @relation("Reviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  log             DistributionLog?
+
+  @@index([status, createdAt])
+  @@index([qrSessionId])
+  @@index([requesterId])
+  @@index([classId])
+  @@map("distribution_requests")
+}
+
 model DistributionLog {
-  id             Int                @id @default(autoincrement())
-  distributionId Int                @map("distribution_id")
-  qrSessionId    Int                @map("qr_session_id")
-  userId         Int                @map("user_id")
-  actionType     DistributionAction @map("action_type")
+  id             Int                  @id @default(autoincrement())
+  distributionId Int                  @map("distribution_id")
+  qrSessionId    Int                  @map("qr_session_id")
+  userId         Int                  @map("user_id")
+  requestId      Int?                 @unique @map("request_id")
+  actionType     DistributionAction   @map("action_type")
   quantity       Int
-  recordedAt     DateTime           @default(now()) @map("recorded_at") @db.Timestamptz(6)
-  distribution   Distribution       @relation(fields: [distributionId], references: [id], onDelete: Restrict)
-  qrSession      QrSession          @relation(fields: [qrSessionId], references: [id], onDelete: Restrict)
-  user           User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  recordedAt     DateTime             @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  distribution   Distribution         @relation(fields: [distributionId], references: [id], onDelete: Restrict)
+  qrSession      QrSession            @relation(fields: [qrSessionId], references: [id], onDelete: Restrict)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  request        DistributionRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
 
   @@index([distributionId, recordedAt])
   @@index([userId, recordedAt])

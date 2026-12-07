@@ -10,8 +10,8 @@ import classRoutes from "./modules/class/class.routes.js";
 import menuRoutes from "./modules/menu/menu.routes.js";
 import qrRoutes from "./modules/qr/qr.routes.js";
 import distributionRoutes from "./modules/distribution/distribution.routes.js";
-import adminRoutes from "./modules/admin/admin.routes.js";
-import enrollmentRoutes from "./modules/enrollment/enrollment.routes.js";
+import requestRoutes from "./modules/request/request.routes.js";
+import studentRoutes from "./modules/student/student.routes.js";
 import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { apiLimiter } from "./middleware/rate-limit.js";
 
@@ -38,9 +38,9 @@ app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
 if (env.apiDocsEnabled) {
   const openApiDocument = parseYaml(readFileSync(new URL("./docs/openapi.yaml", import.meta.url), "utf8"));
-  app.get("/api-docs/openapi.json", (_req, res) => res.json(openApiDocument));
+  app.get("/swagger/openapi.json", (_req, res) => res.json(openApiDocument));
   // Swagger UI uses inline scripts, so relax CSP only on the docs path.
-  app.use("/api-docs", helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openApiDocument, {
+  app.use("/swagger", helmet({ contentSecurityPolicy: false }), swaggerUi.serve, swaggerUi.setup(openApiDocument, {
     explorer: true,
     swaggerOptions: { persistAuthorization: true },
   }));
@@ -51,8 +51,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/classes", classRoutes);
 app.use("/api/menus", menuRoutes);
 app.use("/api/qr", qrRoutes);
+app.use("/api/distribution-requests", requestRoutes);
 app.use("/api/distributions", distributionRoutes);
-app.use("/api/admin", adminRoutes);
-app.use("/api/enrollments", enrollmentRoutes);
+app.use("/api/students", studentRoutes);
 app.use(notFound);
 app.use(errorHandler);

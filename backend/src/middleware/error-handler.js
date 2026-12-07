@@ -35,6 +35,7 @@ export function errorHandler(error, _req, res, _next) {
   const status = error instanceof AppError ? error.status : (error.status ?? error.statusCode ?? 500);
   const expose = error instanceof AppError || (status < 500 && error.expose);
   if (status >= 500) console.error(error);
+  if (status === 401) res.set("WWW-Authenticate", "Bearer");
 
   res.status(status).json({
     error: expose ? error.message : status >= 500 ? "An unexpected server error occurred." : "The request could not be processed.",

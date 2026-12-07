@@ -5,8 +5,8 @@ import { LOGISTICS_STATUS, serializeMenu } from "../../utils/domain.js";
 import { removeMenuImage, saveMenuImage } from "../../utils/menu-images.js";
 
 const MENU_FIELDS = {
-  id: true, date: true, menuName: true, totalProduced: true, calories: true,
-  protein: true, carbohydrates: true, allergens: true, safeUntil: true, imageUrl: true,
+  id: true, date: true, menuItems: true, totalProduced: true, calories: true,
+  protein: true, carbohydrates: true, fat: true, fiber: true, safeUntil: true, imageUrl: true,
   logisticsStatus: true,
 };
 
@@ -32,18 +32,32 @@ export async function upsertMenu(input, userId) {
   }
 
   const values = {
-    menuName: input.menu_name,
+    menuItems: input.menu_items,
     totalProduced: input.total_produced,
     calories: input.calories,
     protein: input.protein,
     carbohydrates: input.carbohydrates,
-    allergens: input.allergens ?? null,
+    fat: input.fat,
+    fiber: input.fiber,
     safeUntil,
   };
   if (input.image_url !== undefined) values.imageUrl = input.image_url;
   const logisticsStatus = input.logistics_status && LOGISTICS_STATUS[input.logistics_status];
 
   const { menu, previousImage } = await prisma.$transaction(async (tx) => {
+    // Lock the menu row so an approval cannot read the old total while it is being lowered.
+    const [existing] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${date}::date FOR UPDATE`;
+    if (existing) {
+      const aggregate = await tx.distribution.aggregate({
+        where: { date },
+        _sum: { totalPickedUp: true },
+      });
+      const pickedUp = aggregate._sum.totalPickedUp ?? 0;
+      if (input.total_produced < pickedUp) {
+        throw new AppError(409, `total_produced cannot be lower than the ${pickedUp} portions already picked up.`);
+      }
+    }
+
     const previous = input.image_url !== undefined
       ? await tx.dailyMenu.findUnique({ where: { date }, select: { imageUrl: true } })
       : null;

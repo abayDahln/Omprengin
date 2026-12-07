@@ -26,38 +26,39 @@ const imageUpload = multer({
 
 const menuSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  menu_name: z.string().trim().min(2).max(180),
+  menu_items: z.array(z.string().trim().min(1).max(120)).min(1).max(30),
   total_produced: z.coerce.number().int().nonnegative().max(1_000_000),
   calories: z.coerce.number().nonnegative().max(999_999),
   protein: z.coerce.number().nonnegative().max(999_999),
   carbohydrates: z.coerce.number().nonnegative().max(999_999),
-  allergens: z.string().trim().max(5000).nullable().optional(),
+  fat: z.coerce.number().nonnegative().max(999_999),
+  fiber: z.coerce.number().nonnegative().max(999_999),
   safe_until: z.iso.datetime({ offset: true }),
   image_url: z.url().max(2000).nullable().optional(),
   logistics_status: z.enum(LOGISTICS_STATUS_KEYS).optional(),
 });
 
-router.get("/today", requireAuth, asyncRoute(async (_req, res) => {
+router.get("/today", asyncRoute(async (_req, res) => {
   res.json({ menu: await getTodayMenu() });
 }));
 
-router.post("/", requireAuth, requireRole("KITCHEN_ADMIN"), asyncRoute(async (req, res) => {
+router.post("/", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   res.json({ menu: await upsertMenu(menuSchema.parse(req.body), req.user.id) });
 }));
 
-router.patch("/:id/logistics", requireAuth, requireRole("KITCHEN_ADMIN", "SUPERVISOR"), asyncRoute(async (req, res) => {
+router.patch("/:id/logistics", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   const { id } = idParams.parse(req.params);
   const { logistics_status: status } = z.object({ logistics_status: z.enum(LOGISTICS_STATUS_KEYS) }).parse(req.body);
   res.json({ menu: await updateMenuLogistics(id, status) });
 }));
 
-router.post("/:id/image", requireAuth, requireRole("KITCHEN_ADMIN"), imageUpload, asyncRoute(async (req, res) => {
+router.post("/:id/image", requireAuth, requireRole("ADMIN_DAPUR"), imageUpload, asyncRoute(async (req, res) => {
   const { id } = idParams.parse(req.params);
   if (!req.file) throw new AppError(400, "Send a JPEG, PNG, or WebP file in the \"image\" form field.");
   res.json({ menu: await uploadMenuImage(id, req.file.buffer) });
 }));
 
-router.delete("/:id/image", requireAuth, requireRole("KITCHEN_ADMIN"), asyncRoute(async (req, res) => {
+router.delete("/:id/image", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   const { id } = idParams.parse(req.params);
   res.json({ menu: await deleteMenuImage(id) });
 }));
