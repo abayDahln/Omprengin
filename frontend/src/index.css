@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-cream: #f3f7fb;
+  --color-ink: #0e2a4d;
+  --color-muted: #5f7691;
+  --color-line: #e2ebf6;
+
+  --color-brand-50: #eff5fc;
+  --color-brand-100: #dceaf9;
+  --color-brand-200: #bfd3ec;
+  --color-brand-300: #8eb1df;
+  --color-brand-400: #4a86cf;
+  --color-brand-500: #0754be;
+  --color-brand-600: #0443a0;
+  --color-brand-700: #03377f;
+  --color-brand-800: #032b66;
+  --color-brand-900: #02204d;
+
+  --shadow-card: 0 22px 45px -32px rgba(3, 55, 127, 0.35);
+  --shadow-float: 0 18px 30px -18px rgba(7, 84, 190, 0.45);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-cream);
+  @apply font-sans text-ink antialiased;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+  }
+}
+
+::selection {
+  background-color: #cfe1f7;
+  color: #03377f;
+}
+
+@layer components {
+  .card {
+    @apply rounded-3xl border border-line bg-white shadow-card;
+  }
+
+  .card-soft {
+    @apply rounded-2xl border border-brand-100 bg-brand-50;
+  }
+
+  .page-title {
+    @apply text-[26px] font-display font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px];
+  }
+
+  .page-subtitle {
+    @apply mt-1.5 text-sm leading-relaxed text-muted;
+  }
+
+  .section-title {
+    @apply text-base font-display font-semibold tracking-[-0.01em] text-ink;
+  }
+
+  .link-more {
+    @apply inline-flex items-center gap-1 rounded-full px-1 text-xs font-semibold text-brand-600 transition hover:text-brand-700;
+  }
+}
+
+/* Keep the fixed mobile nav clear of the iOS home indicator. */
+.safe-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+}
