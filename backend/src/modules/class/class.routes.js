@@ -10,7 +10,8 @@ const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const classFields = {
   name: z.string().trim().min(1).max(100),
-  student_capacity: z.coerce.number().int().positive(),
+  // Keep the value inside PostgreSQL's int range and physically plausible for one school.
+  student_capacity: z.coerce.number().int().positive().max(100_000),
 };
 
 // Public so the registration form can list the existing classes before login.

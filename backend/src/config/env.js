@@ -15,6 +15,9 @@ const schema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // Where uploaded files (menu images) are stored. Relative paths resolve from backend/.
   UPLOAD_DIR: z.string().min(1).default("uploads"),
+  // Maximum PostgreSQL connections this process may open. Keep it below the database's
+  // max_connections divided by the number of API instances.
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   API_DOCS: z.enum(["true", "false"]).optional(),
 });
 

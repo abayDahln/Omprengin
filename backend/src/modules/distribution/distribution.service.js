@@ -3,7 +3,7 @@ import { AppError } from "../../utils/errors.js";
 import { parseDateOnly, todayDate } from "../../utils/date.js";
 import { serializeMenu } from "../../utils/domain.js";
 
-const DISTRIBUTION_DETAILS = {
+const DISTRIBUTION_SUMMARY = {
   class: { select: { id: true, name: true, studentCapacity: true } },
   user: { select: { id: true, name: true, username: true, email: true } },
   menu: {
@@ -16,6 +16,12 @@ const DISTRIBUTION_DETAILS = {
       logisticsStatus: true,
     },
   },
+};
+
+// The recap can contain hundreds of rows; audit logs would multiply the payload for
+// data the screen does not render, so they are only loaded for the single-row view.
+const DISTRIBUTION_DETAILS = {
+  ...DISTRIBUTION_SUMMARY,
   logs: {
     orderBy: { recordedAt: "asc" },
     select: {
@@ -69,7 +75,7 @@ export async function getRecap(dateInput, classId) {
   const distributions = await prisma.distribution.findMany({
     where: { date, ...(classId ? { classId } : {}) },
     orderBy: [{ class: { name: "asc" } }, { user: { name: "asc" } }],
-    include: DISTRIBUTION_DETAILS,
+    include: DISTRIBUTION_SUMMARY,
   });
   return {
     date,
@@ -84,6 +90,7 @@ export async function getRecap(dateInput, classId) {
  */
 export async function closeDay(dateInput) {
   const day = dateInput ? parseDateOnly(dateInput) : todayDate();
+  if (day > todayDate()) throw new AppError(400, "A future date cannot be closed.");
   // Column-to-column comparison is not expressible in Prisma's filter API, so this is raw SQL.
   const marked = await prisma.$executeRaw`
     UPDATE distributions

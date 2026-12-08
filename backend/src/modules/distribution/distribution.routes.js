@@ -15,7 +15,8 @@ router.get("/my-class", requireAuth, requireRole("SISWA"), asyncRoute(async (req
   res.json(await getClassDistribution(req.user));
 }));
 
-router.get("/recap", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
+// Admin Dapur reads the same recap without the write actions (close-day stays Staff-only).
+router.get("/recap", requireAuth, requireRole("STAFF_SEKOLAH", "ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   const query = recapQuery.parse(req.query);
   res.json(await getRecap(query.date, query.class_id));
 }));

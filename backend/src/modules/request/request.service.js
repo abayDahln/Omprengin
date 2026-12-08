@@ -107,16 +107,34 @@ export function createRequest(user, input) {
     });
     if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
 
-    const request = await tx.distributionRequest.create({
-      data: {
-        qrSessionId: session.id,
-        requesterId: requester.id,
-        classId,
-        scannedById: user.id,
-        quantity: input.quantity,
-      },
-      include: REQUEST_INCLUDE,
+    // A double tap, a retry, or a second tab must not create two pending requests for
+    // the same recipient and QR; approving both would count the portions twice.
+    const duplicate = await tx.distributionRequest.findFirst({
+      where: { qrSessionId: session.id, requesterId: requester.id, status: "PENDING" },
+      select: { id: true },
     });
+    if (duplicate) throw new AppError(409, "A request for this QR code is already waiting for approval.");
+
+    let request;
+    try {
+      request = await tx.distributionRequest.create({
+        data: {
+          qrSessionId: session.id,
+          requesterId: requester.id,
+          classId,
+          scannedById: user.id,
+          quantity: input.quantity,
+        },
+        include: REQUEST_INCLUDE,
+      });
+    } catch (error) {
+      // The partial unique index on pending rows is the real guard; two concurrent
+      // submissions both pass the check above, and only one insert wins.
+      if (error.code === "P2002") {
+        throw new AppError(409, "A request for this QR code is already waiting for approval.");
+      }
+      throw error;
+    }
     return { request };
   });
 }
@@ -136,11 +154,11 @@ function requestFilters(query) {
 export async function listStaffRequests(user, query) {
   const requests = await prisma.distributionRequest.findMany({
     where: {
-      ...requestFilters(query),
+      ...(query.status ? { status: query.status } : {}),
       qrSession: {
+        generatedBy: user.id,
         ...(query.date ? { date: query.date } : {}),
         ...(query.type ? { type: query.type } : {}),
-        generatedBy: user.id,
       },
     },
     orderBy: { createdAt: "desc" },

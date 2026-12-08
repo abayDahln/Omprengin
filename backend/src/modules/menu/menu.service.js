@@ -10,6 +10,16 @@ const MENU_FIELDS = {
   logisticsStatus: true,
 };
 
+/** Admin editor loads one date at a time; 404 means "no menu yet" for that date. */
+export async function getMenuByDate(dateInput) {
+  const menu = await prisma.dailyMenu.findUnique({
+    where: { date: parseDateOnly(dateInput) },
+    select: MENU_FIELDS,
+  });
+  if (!menu) throw new AppError(404, "No menu exists for that date.");
+  return serializeMenu(menu);
+}
+
 export async function getTodayMenu() {
   const menu = await prisma.dailyMenu.findUnique({
     where: { date: parseDateOnly(jakartaToday()) },
@@ -106,6 +116,35 @@ export async function deleteMenuImage(id) {
   const { menu, previousImage } = await setMenuImage(id, null);
   await removeMenuImage(previousImage);
   return serializeMenu(menu);
+}
+
+/**
+ * Deletes a menu only while it has no history. A menu with distributions or
+ * requests is a record of what happened that day and must stay.
+ */
+export async function deleteMenu(id) {
+  const { imageUrl } = await prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE id = ${id} FOR UPDATE`;
+    if (!row) throw new AppError(404, "Menu not found.");
+    const menu = await tx.dailyMenu.findUnique({
+      where: { id },
+      select: { date: true, imageUrl: true },
+    });
+    if (!menu) throw new AppError(404, "Menu not found.");
+
+    const distributions = await tx.distribution.count({ where: { menuId: id } });
+    if (distributions > 0) {
+      throw new AppError(409, "This menu cannot be deleted because distributions already exist for its date.");
+    }
+    const requests = await tx.distributionRequest.count({ where: { qrSession: { date: menu.date } } });
+    if (requests > 0) {
+      throw new AppError(409, "This menu cannot be deleted because distribution requests already exist for its date.");
+    }
+
+    await tx.dailyMenu.delete({ where: { id } });
+    return { imageUrl: menu.imageUrl };
+  });
+  await removeMenuImage(imageUrl);
 }
 
 async function setMenuImage(id, imageUrl) {

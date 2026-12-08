@@ -9,6 +9,12 @@ import { changePassword, getProfile, loginUser, logoutUser, registerStudent, upd
 
 const router = Router();
 
+// Login and registration responses contain a bearer token.
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(160),
   username: usernameField,

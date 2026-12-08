@@ -5,7 +5,9 @@ import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { AppError, asyncRoute } from "../../utils/errors.js";
 import { LOGISTICS_STATUS_KEYS } from "../../utils/domain.js";
 import {
+  deleteMenu,
   deleteMenuImage,
+  getMenuByDate,
   getTodayMenu,
   updateMenuLogistics,
   uploadMenuImage,
@@ -42,6 +44,11 @@ router.get("/today", asyncRoute(async (_req, res) => {
   res.json({ menu: await getTodayMenu() });
 }));
 
+router.get("/", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
+  const { date } = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
+  res.json({ menu: await getMenuByDate(date) });
+}));
+
 router.post("/", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   res.json({ menu: await upsertMenu(menuSchema.parse(req.body), req.user.id) });
 }));
@@ -61,6 +68,12 @@ router.post("/:id/image", requireAuth, requireRole("ADMIN_DAPUR"), imageUpload, 
 router.delete("/:id/image", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   const { id } = idParams.parse(req.params);
   res.json({ menu: await deleteMenuImage(id) });
+}));
+
+router.delete("/:id", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
+  const { id } = idParams.parse(req.params);
+  await deleteMenu(id);
+  res.status(204).end();
 }));
 
 export default router;

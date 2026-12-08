@@ -1,13 +1,29 @@
+import { createHash } from "node:crypto";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
 const message = (text) => ({ error: text });
 
+/**
+ * Buckets authenticated traffic per token, not per IP. A whole school can share one
+ * NAT/Wi-Fi IP, and per-IP limits would throttle hundreds of legitimate students at
+ * once. The token is hashed so the raw credential never sits in the limiter store.
+ */
+function principalKey(req) {
+  const token = req.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (token) {
+    const digest = createHash("sha256").update(token).digest("hex");
+    return `token:${digest.slice(0, 32)}`;
+  }
+  return `ip:${ipKeyGenerator(req.ip ?? "")}`;
+}
+
 /** Broad limit for the whole API: protects a small server from floods. */
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
-  limit: 300,
+  limit: 600,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  keyGenerator: principalKey,
   message: message("Too many requests. Please slow down."),
 });
 
@@ -17,7 +33,7 @@ export const apiLimiter = rateLimit({
  */
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60_000,
-  limit: 100,
+  limit: 300,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),

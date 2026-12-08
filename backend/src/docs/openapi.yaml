@@ -11,6 +11,7 @@ tags:
   - name: Auth
   - name: Classes
   - name: Students
+  - name: Staff
   - name: Menus
   - name: QR Sessions
   - name: Distribution Requests
@@ -31,6 +32,34 @@ paths:
                   status:
                     type: string
                     example: ok
+  /api/health/ready:
+    get:
+      tags: [Health]
+      summary: Check API readiness
+      description: >-
+        Verifies that the API can reach PostgreSQL. Use this for load balancer and
+        orchestrator probes; GET /api/health only proves the process is running.
+      responses:
+        '200':
+          description: The API and database are ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+        '503':
+          description: The API is running but the database is unreachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: unavailable
   /api/auth/login:
     post:
       tags: [Auth]
@@ -250,6 +279,59 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/staff:
+    get:
+      tags: [Staff]
+      summary: List Staff Sekolah accounts
+      description: >-
+        Staff Sekolah only. Read-only directory used when a staff member scans a meal for another
+        staff member, because creating that request requires requester_id. Admin Dapur accounts
+        are never included.
+      security:
+        - bearerAuth: []
+      x-required-role: staff_sekolah
+      parameters:
+        - in: query
+          name: q
+          description: Search name, username, or email.
+          schema:
+            type: string
+            maxLength: 100
+        - in: query
+          name: limit
+          description: Maximum number of rows to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - in: query
+          name: offset
+          description: Rows to skip, for pagination.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Staff list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Staff'
+                  total:
+                    type: integer
+                    description: Total rows matching the filters, ignoring limit and offset.
+                    example: 12
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/students:
     get:
       tags: [Students]
@@ -269,6 +351,21 @@ paths:
           schema:
             type: string
             maxLength: 100
+        - in: query
+          name: limit
+          description: Maximum number of rows to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - in: query
+          name: offset
+          description: Rows to skip, for pagination.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Student list
@@ -281,6 +378,10 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Student'
+                  total:
+                    type: integer
+                    description: Total rows matching the filters, ignoring limit and offset.
+                    example: 240
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -395,6 +496,38 @@ paths:
         '404':
           description: No menu is available for today
   /api/menus:
+    get:
+      tags: [Menus]
+      summary: Get the menu for a specific date
+      description: Admin Dapur only. Used by the menu editor to load an existing menu; 404 means no menu exists for that date yet.
+      security:
+        - bearerAuth: []
+      x-required-role: admin_dapur
+      parameters:
+        - in: query
+          name: date
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Menu for the date
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  menu:
+                    $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
       tags: [Menus]
       summary: Create or update a daily menu
@@ -526,6 +659,30 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/menus/{id}:
+    delete:
+      tags: [Menus]
+      summary: Delete a daily menu
+      description: >-
+        Admin Dapur only. Allowed only while the menu has no distributions and no distribution
+        requests for its date; otherwise the menu is a historical record and the request fails
+        with 409. The uploaded image, if any, is deleted too.
+      security:
+        - bearerAuth: []
+      x-required-role: admin_dapur
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Menu deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/qr/generate:
     post:
       tags: [QR Sessions]
@@ -762,9 +919,10 @@ paths:
     get:
       tags: [Distributions]
       summary: Get the distribution recap
+      description: Staff Sekolah and Admin Dapur (read-only) can read the recap. Only Staff can close the day.
       security:
         - bearerAuth: []
-      x-required-role: staff_sekolah
+      x-required-role: staff_sekolah_or_admin_dapur
       parameters:
         - in: query
           name: date
@@ -921,6 +1079,22 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/Class'
+    Staff:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        role:
+          type: string
+          enum: [STAFF_SEKOLAH]
     Student:
       type: object
       properties:
