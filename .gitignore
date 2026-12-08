@@ -18,6 +18,9 @@ coverage/
 backend/src/generated/
 backend/uploads/
 
+# E2E artifacts
+e2e/artifacts/
+
 # Logs
 *.log
 npm-debug.log*
@@ -29,11 +32,15 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 desktop.ini
-.claude/settings.local.json
+.agents/
+.claude/
+skills-lock.json
+CLAUDE.md
 .codegraph/
 
 # Local document backups and Office lock files
 docs/_backup_*/
+docs/product_requirements_document_omprengin.md
 ~$*
 *.drawio.bkp
 *.drawio.dtmp
