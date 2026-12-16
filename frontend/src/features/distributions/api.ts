@@ -1,5 +1,5 @@
 import { apiFetch } from "../../lib/http";
-import type { ClassSummary, CloseDayResult, Distribution, Recap } from "../../lib/types";
+import type { ClassSummary, Distribution, Recap } from "../../lib/types";
 
 export function fetchRecap(date: string, classId?: number, signal?: AbortSignal): Promise<Recap> {
   const params = new URLSearchParams({ date });
@@ -9,8 +9,4 @@ export function fetchRecap(date: string, classId?: number, signal?: AbortSignal)
 
 export function fetchMyClass(signal?: AbortSignal): Promise<{ class: ClassSummary; distribution: Distribution | null }> {
   return apiFetch<{ class: ClassSummary; distribution: Distribution | null }>("/distributions/my-class", { signal });
-}
-
-export function closeDay(date: string): Promise<CloseDayResult> {
-  return apiFetch<CloseDayResult>("/distributions/close-day", { method: "POST", body: { date } });
 }

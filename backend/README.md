@@ -128,7 +128,6 @@ All endpoints except health, registration, login, the class list, and today's me
 | POST | `/api/distribution-requests/:id/reject` | QR generator | Reject a request with a reason |
 | GET | `/api/distributions/my-class` | Student | Get the student's class distribution for today |
 | GET | `/api/distributions/recap?date=YYYY-MM-DD` | Staff, Admin Dapur | Get the school recap, including staff meals |
-| POST | `/api/distributions/close-day` | Staff | Flag missing containers as `DISCREPANCY` |
 
 There is no delete endpoint for classes or students.
 

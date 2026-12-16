@@ -6,6 +6,7 @@ import { asyncRoute } from "../../utils/errors.js";
 import {
   approveRequest,
   createRequest,
+  listClassRequests,
   listMyRequests,
   listStaffRequests,
   rejectRequest,
@@ -15,7 +16,8 @@ const router = Router();
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const createSchema = z.object({
-  qr_token: z.string().min(20).max(128),
+  qr_token: z.string().min(4).max(128),
+  type: z.enum(["PICKUP", "RETURN"]),
   quantity: z.coerce.number().int().positive().max(10_000).default(1),
   requester_id: z.coerce.number().int().positive().optional(),
   class_id: z.coerce.number().int().positive().optional(),
@@ -42,6 +44,10 @@ router.get("/", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req
 
 router.get("/mine", requireAuth, requireRole("SISWA", "STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
   res.json(await listMyRequests(req.user, listQuery.parse(req.query)));
+}));
+
+router.get("/class", requireAuth, requireRole("SISWA"), asyncRoute(async (req, res) => {
+  res.json(await listClassRequests(req.user, listQuery.parse(req.query)));
 }));
 
 router.post("/:id/approve", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req, res) => {

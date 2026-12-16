@@ -969,47 +969,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-  /api/distributions/close-day:
-    post:
-      tags: [Distributions]
-      summary: Close the day and flag missing containers
-      description: >-
-        Staff Sekolah only. Marks every distribution of the date whose returned total is below
-        the picked-up total as DISCREPANCY. Idempotent. A later return that settles the total
-        still changes the status to RETURNED.
-      security:
-        - bearerAuth: []
-      x-required-role: staff_sekolah
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                date:
-                  type: string
-                  format: date
-                  description: Defaults to today in the Asia/Jakarta time zone
-      responses:
-        '200':
-          description: Day closed
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  date:
-                    type: string
-                    format: date
-                  discrepancies_marked:
-                    type: integer
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -1171,7 +1130,6 @@ components:
         status:
           type: string
           enum: [NOT_PICKED_UP, PARTIAL, FULFILLED, PARTIALLY_RETURNED, RETURNED, DISCREPANCY]
-          description: DISCREPANCY is set only by POST /api/distributions/close-day when containers are still missing.
         class:
           nullable: true
           allOf:

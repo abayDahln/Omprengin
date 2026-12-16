@@ -1,7 +1,7 @@
 import type { DistributionStatus, LogisticsStatus, RequestStatus, RequestType } from "./types";
 
 export const LOGISTICS_LABELS: Record<LogisticsStatus, string> = {
-  no_activity: "Belum ada aktivitas",
+  no_activity: "Belum aktif",
   cooking: "Sedang dimasak",
   in_transit: "Dalam perjalanan",
   arrived: "Sudah sampai",
@@ -13,14 +13,6 @@ export const LOGISTICS_OPTIONS = (Object.keys(LOGISTICS_LABELS) as LogisticsStat
   label: LOGISTICS_LABELS[value],
 }));
 
-export const LOGISTICS_TONES: Record<LogisticsStatus, string> = {
-  no_activity: "bg-brand-50 text-muted ring-line",
-  cooking: "bg-amber-50 text-amber-800 ring-amber-100",
-  in_transit: "bg-sky-50 text-sky-800 ring-sky-100",
-  arrived: "bg-emerald-50 text-emerald-800 ring-emerald-100",
-  containers_returned: "bg-brand-50 text-brand-700 ring-brand-100",
-};
-
 export const DISTRIBUTION_STATUS_LABELS: Record<DistributionStatus, string> = {
   NOT_PICKED_UP: "Belum diambil",
   PARTIAL: "Sebagian",
@@ -31,12 +23,12 @@ export const DISTRIBUTION_STATUS_LABELS: Record<DistributionStatus, string> = {
 };
 
 export const DISTRIBUTION_STATUS_TONES: Record<DistributionStatus, string> = {
-  NOT_PICKED_UP: "bg-brand-50 text-muted ring-line",
-  PARTIAL: "bg-amber-50 text-amber-800 ring-amber-100",
-  FULFILLED: "bg-sky-50 text-sky-800 ring-sky-100",
-  PARTIALLY_RETURNED: "bg-violet-50 text-violet-800 ring-violet-100",
-  RETURNED: "bg-emerald-50 text-emerald-800 ring-emerald-100",
-  DISCREPANCY: "bg-red-50 text-red-700 ring-red-100",
+  NOT_PICKED_UP: "bg-brand-50 text-muted-foreground border-line",
+  PARTIAL: "bg-amber-50 text-amber-800 border-amber-200",
+  FULFILLED: "bg-sky-50 text-sky-800 border-sky-200",
+  PARTIALLY_RETURNED: "bg-violet-50 text-violet-800 border-violet-200",
+  RETURNED: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  DISCREPANCY: "bg-red-50 text-red-700 border-red-200",
 };
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
@@ -46,9 +38,9 @@ export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
 };
 
 export const REQUEST_STATUS_TONES: Record<RequestStatus, string> = {
-  PENDING: "bg-amber-50 text-amber-800 ring-amber-100",
-  APPROVED: "bg-emerald-50 text-emerald-800 ring-emerald-100",
-  REJECTED: "bg-red-50 text-red-700 ring-red-100",
+  PENDING: "bg-amber-50 text-amber-800 border-amber-200",
+  APPROVED: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  REJECTED: "bg-red-50 text-red-700 border-red-200",
 };
 
 export const REQUEST_TYPE_LABELS: Record<RequestType, string> = {

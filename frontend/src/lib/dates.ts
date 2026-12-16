@@ -17,6 +17,13 @@ const JAKARTA_DATE_LONG = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 });
 
+const JAKARTA_DATE_MEDIUM = new Intl.DateTimeFormat("id-ID", {
+  timeZone: JAKARTA,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
 const JAKARTA_INPUT = new Intl.DateTimeFormat("en-CA", {
   timeZone: JAKARTA,
   year: "numeric",
@@ -47,6 +54,10 @@ export function jakartaToday(): string {
 
 export function formatDateLong(value: Date | string): string {
   return JAKARTA_DATE_LONG.format(typeof value === "string" ? new Date(value) : value);
+}
+
+export function formatDateMedium(value: Date | string): string {
+  return JAKARTA_DATE_MEDIUM.format(typeof value === "string" ? new Date(value) : value);
 }
 
 /** Value for <input type="datetime-local"> showing an ISO instant in Jakarta time. */

@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database.js";
 import { issueToken } from "../../middleware/auth.js";
+import { removeAvatarImage, saveAvatarImage } from "../../utils/avatar-images.js";
 import { AppError } from "../../utils/errors.js";
 import { hashPassword, needsRehash, verifyAgainstDummy, verifyPassword } from "../../utils/password.js";
 
@@ -8,9 +9,11 @@ const USER_SELECT = {
   name: true,
   username: true,
   email: true,
+  avatarUrl: true,
   role: true,
   classId: true,
   class: { select: { id: true, name: true, studentCapacity: true } },
+  createdAt: true,
 };
 
 /**
@@ -71,9 +74,11 @@ export async function loginUser({ identifier, password }) {
     name: user.name,
     username: user.username,
     email: user.email,
+    avatarUrl: user.avatarUrl,
     role: user.role,
     classId: user.classId,
     class: user.class,
+    createdAt: user.createdAt,
   };
   return { user: safeUser, token: issueToken(user) };
 }
@@ -85,21 +90,66 @@ export async function getProfile(userId) {
 }
 
 /**
- * Email is optional and is only added, changed, or cleared from the authenticated
- * user's profile. Sending null or an empty string clears it.
+ * Name, username, and email are editable from the authenticated user's own profile.
+ * Only the fields present in the request are touched. Email is optional: sending
+ * null or an empty string clears it. Role and class stay managed by the school.
  */
-export async function updateProfile(userId, { email }) {
+export async function updateProfile(userId, { name, username, email }) {
+  const data = {};
+  if (name !== undefined) data.name = name;
+  if (username !== undefined) data.username = username;
+  if (email !== undefined) data.email = email ?? null;
+
   try {
     const user = await prisma.user.update({
       where: { id: userId },
-      data: { email: email ?? null },
+      data,
       select: USER_SELECT,
     });
     return { user };
   } catch (error) {
-    if (error.code === "P2002") throw new AppError(409, "That email is already in use.");
+    if (error.code === "P2002") {
+      const target = Array.isArray(error.meta?.target) ? error.meta.target : [];
+      if (target.includes("username")) throw new AppError(409, "That username is already in use.");
+      throw new AppError(409, "That email is already in use.");
+    }
     throw error;
   }
+}
+
+/** Replaces the caller's profile photo and deletes the previous file. */
+export async function updateAvatar(userId, buffer) {
+  const avatarUrl = await saveAvatarImage(buffer);
+  const current = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+  const previous = current?.avatarUrl ?? null;
+
+  let user;
+  try {
+    user = await prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+      select: USER_SELECT,
+    });
+  } catch (error) {
+    await removeAvatarImage(avatarUrl);
+    throw error;
+  }
+
+  if (previous && previous !== avatarUrl) await removeAvatarImage(previous);
+  return { user };
+}
+
+/** Clears the caller's profile photo and deletes the stored file. */
+export async function deleteAvatar(userId) {
+  const current = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+  const previous = current?.avatarUrl ?? null;
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { avatarUrl: null },
+    select: USER_SELECT,
+  });
+  if (previous) await removeAvatarImage(previous);
+  return { user };
 }
 
 export async function changePassword(userId, { current_password, new_password }) {

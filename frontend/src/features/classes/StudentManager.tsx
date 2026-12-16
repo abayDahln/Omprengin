@@ -1,8 +1,35 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { Field, inputClass } from "../../components/ui/Field";
-import { Spinner } from "../../components/ui/Spinner";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Pencil, Search } from "lucide-react";
+import { toast } from "sonner";
+import { AppAlert, ErrorState, LoadingState } from "../../components/feedback";
+import { FormField } from "../../components/FormField";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, errorMessage } from "../../lib/http";
 import type { ClassSummary, Student } from "../../lib/types";
 import { createStudent, listClasses, listStudents, updateStudent } from "./api";
@@ -20,7 +47,11 @@ function initials(name: string): string {
     .join("");
 }
 
-export function StudentManager() {
+export function StudentManager({
+  onCreateActionChange,
+}: {
+  onCreateActionChange?: (action: { label: string; onClick: () => void; disabled?: boolean } | null) => void;
+}) {
   const [students, setStudents] = useState<Student[]>([]);
   const [total, setTotal] = useState(0);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
@@ -41,8 +72,7 @@ export function StudentManager() {
   const [classId, setClassId] = useState("");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+
 
   // Guards "load more" against a filter change that happens while it is in flight.
   const filterKeyRef = useRef("");
@@ -114,16 +144,19 @@ export function StudentManager() {
     }
   }
 
-  function openCreate() {
+  const openCreate = useCallback(() => {
     setEditingId(null);
     setName("");
     setUsername("");
     setClassId(classFilter || "");
     setPassword("");
-    setFormError(null);
-    setNotice(null);
     setFormOpen(true);
-  }
+  }, [classFilter]);
+
+  useEffect(() => {
+    onCreateActionChange?.({ label: "Tambah siswa", onClick: openCreate, disabled: classes.length === 0 });
+    return () => onCreateActionChange?.(null);
+  }, [classes.length, onCreateActionChange, openCreate]);
 
   function openEdit(student: Student) {
     setEditingId(student.id);
@@ -131,14 +164,11 @@ export function StudentManager() {
     setUsername(student.username);
     setClassId(String(student.classId));
     setPassword("");
-    setFormError(null);
-    setNotice(null);
     setFormOpen(true);
   }
 
   function closeForm() {
     setFormOpen(false);
-    setFormError(null);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,11 +178,11 @@ export function StudentManager() {
     const trimmedName = name.trim();
     const trimmedUsername = username.trim();
     if (!trimmedName) {
-      setFormError("Nama siswa wajib diisi.");
+      toast.error("Nama siswa wajib diisi.");
       return;
     }
     if (trimmedName.length > 160) {
-      setFormError("Nama maksimal 160 karakter.");
+      toast.error("Nama maksimal 160 karakter.");
       return;
     }
     if (
@@ -160,24 +190,23 @@ export function StudentManager() {
       || trimmedUsername.length > 30
       || !USERNAME_PATTERN.test(trimmedUsername)
     ) {
-      setFormError("Username 3–30 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.");
+      toast.error("Username 3–30 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.");
       return;
     }
     if (!classId) {
-      setFormError("Pilih kelas siswa.");
+      toast.error("Pilih kelas siswa.");
       return;
     }
     if (editingId === null && password.length < 8) {
-      setFormError("Password minimal 8 karakter.");
+      toast.error("Password minimal 8 karakter.");
       return;
     }
     if (password && (password.length < 8 || password.length > 128)) {
-      setFormError("Password 8–128 karakter.");
+      toast.error("Password 8–128 karakter.");
       return;
     }
 
     setSaving(true);
-    setFormError(null);
     try {
       const base = {
         name: trimmedName,
@@ -186,20 +215,20 @@ export function StudentManager() {
       };
       if (editingId === null) {
         await createStudent({ ...base, password });
-        setNotice("Siswa dibuat.");
+        toast.success("Siswa dibuat.");
       } else {
         await updateStudent(editingId, { ...base, ...(password ? { password } : {}) });
-        setNotice(password ? "Siswa diperbarui dan password direset." : "Siswa diperbarui.");
+        toast.success(password ? "Siswa diperbarui dan password direset." : "Siswa diperbarui.");
       }
       setFormOpen(false);
       setReloadKey((key) => key + 1);
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setFormError("Username sudah dipakai.");
+        toast.error("Username sudah dipakai.");
       } else if (caught instanceof ApiError && caught.status === 404) {
-        setFormError("Kelas tidak ditemukan.");
+        toast.error("Kelas tidak ditemukan.");
       } else {
-        setFormError(errorMessage(caught));
+        toast.error(errorMessage(caught));
       }
     } finally {
       setSaving(false);
@@ -214,165 +243,229 @@ export function StudentManager() {
   }
 
   return (
-    <div>
-      {notice ? <Alert tone="success">{notice}</Alert> : null}
-
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <p className="text-xs text-muted">{status === "ready" ? `${students.length} dari ${total} siswa` : ""}</p>
-        <Button type="button" onClick={openCreate} disabled={classes.length === 0}>Tambah siswa</Button>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {status === "ready" ? `${students.length} dari ${total} siswa` : ""}
+        </p>
       </div>
 
       {status === "ready" && classes.length === 0 ? (
-        <div className="mt-3"><Alert tone="info">Buat kelas terlebih dahulu sebelum menambah siswa.</Alert></div>
+        <AppAlert tone="info">Buat kelas dulu.</AppAlert>
       ) : null}
 
-      <div className="mt-3 grid gap-3 card p-4 sm:p-5 sm:grid-cols-2">
-        <Field label="Filter kelas" htmlFor="student-class-filter">
-          <select
-            id="student-class-filter"
-            className={inputClass}
-            value={classFilter}
-            onChange={(event) => {
-              setClassFilter(event.target.value);
+      <div className="space-y-2">
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="student-query"
+              type="search"
+              className="h-10 min-w-0 rounded-md pl-9 text-sm"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setLoadError(null);
+              }}
+              placeholder="Cari siswa"
+              aria-label="Cari siswa berdasarkan nama, username, atau email"
+            />
+          </div>
+          <Select
+            value={classFilter || "all"}
+            onValueChange={(value) => {
+              setClassFilter(value === "all" ? "" : value);
               setLoadError(null);
             }}
             disabled={Boolean(classesError)}
           >
-            <option value="">Semua kelas</option>
-            {classes.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Cari siswa" htmlFor="student-query">
-          <input
-            id="student-query"
-            type="text"
-            className={inputClass}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setLoadError(null);
-            }}
-            placeholder="Nama, username, atau email"
-          />
-        </Field>
+            <SelectTrigger
+              id="student-class-filter"
+              size="sm"
+              className="h-10 w-[128px] shrink-0 rounded-md px-2.5 text-xs sm:w-44 sm:px-3 sm:text-sm"
+              aria-label="Filter kelas"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua kelas</SelectItem>
+              {classes.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {classesError ? (
-        <p className="mt-2 text-xs text-amber-700">Daftar kelas gagal dimuat. {classesError}</p>
+        <p className="text-xs text-amber-700">Kelas gagal dimuat.</p>
       ) : null}
 
-      {formOpen ? (
-        <form className="mt-3 space-y-3 card p-4 sm:p-5" onSubmit={handleSubmit} noValidate>
-          <h2 className="section-title">{editingId === null ? "Siswa baru" : "Ubah siswa"}</h2>
-          {formError ? <Alert>{formError}</Alert> : null}
+      <Dialog open={formOpen} onOpenChange={(open) => (open ? setFormOpen(true) : closeForm())}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-lg p-5 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>{editingId === null ? "Siswa baru" : "Ubah siswa"}</DialogTitle>
+            <DialogDescription>Data akun siswa.</DialogDescription>
+          </DialogHeader>
 
-          <Field label="Nama lengkap" htmlFor="student-name">
-            <input
-              id="student-name"
-              type="text"
-              maxLength={160}
-              className={inputClass}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={saving}
-            />
-          </Field>
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+            <FormField label="Nama lengkap" htmlFor="student-name">
+              <Input
+                id="student-name"
+                type="text"
+                maxLength={160}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                disabled={saving}
+              />
+            </FormField>
 
-          <Field label="Username" htmlFor="student-username" hint="3–30 karakter, huruf kecil, angka, titik, garis bawah, atau tanda hubung.">
-            <input
-              id="student-username"
-              type="text"
-              maxLength={30}
-              className={inputClass}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              autoCapitalize="none"
-              spellCheck={false}
-              disabled={saving}
-            />
-          </Field>
-
-          <Field label="Kelas" htmlFor="student-class">
-            <select
-              id="student-class"
-              className={inputClass}
-              value={classId}
-              onChange={(event) => setClassId(event.target.value)}
-              disabled={saving}
+            <FormField
+              label="Username"
+              htmlFor="student-username"
+              hint="3–30 karakter, huruf kecil, angka, titik, garis bawah, atau tanda hubung."
             >
-              <option value="">Pilih kelas</option>
-              {classes.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </Field>
+              <Input
+                id="student-username"
+                type="text"
+                maxLength={30}
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={saving}
+              />
+            </FormField>
 
-          <Field
-            label={editingId === null ? "Password" : "Password baru (opsional)"}
-            htmlFor="student-password"
-            hint={editingId === null
-              ? "Minimal 8 karakter."
-              : "Isi hanya jika ingin mereset password. Sesi siswa lama akan dicabut."}
-          >
-            <input
-              id="student-password"
-              type="password"
-              minLength={8}
-              maxLength={128}
-              autoComplete="new-password"
-              className={inputClass}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={saving}
-            />
-          </Field>
+            <FormField label="Kelas" htmlFor="student-class">
+              <Select value={classId} onValueChange={setClassId} disabled={saving}>
+                <SelectTrigger id="student-class" className="w-full">
+                  <SelectValue placeholder="Pilih kelas" />
+                </SelectTrigger>
+                <SelectContent>
+                  {classes.map((item) => (
+                    <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
 
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={saving}>{editingId === null ? "Simpan siswa" : "Simpan perubahan"}</Button>
-            <Button type="button" variant="ghost" onClick={closeForm} disabled={saving}>Batal</Button>
-          </div>
-        </form>
-      ) : null}
+            <FormField
+              label={editingId === null ? "Password" : "Password baru (opsional)"}
+              htmlFor="student-password"
+              hint={editingId === null
+                ? "Minimal 8 karakter."
+                : "Kosongkan jika tidak diubah."}
+            >
+              <Input
+                id="student-password"
+                type="password"
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                disabled={saving}
+              />
+            </FormField>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={closeForm} disabled={saving}>Batal</Button>
+              <Button type="submit" loading={saving}>
+                {editingId === null ? "Simpan siswa" : "Simpan perubahan"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {status === "loading" ? (
-        <div className="mt-3 grid place-items-center gap-2 card p-10 text-sm text-muted">
-          <Spinner className="size-6 text-brand-600" />
-          Memuat siswa…
-        </div>
+        <LoadingState label="Memuat siswa…" />
       ) : status === "error" ? (
-        <div className="mt-3 space-y-3">
-          <Alert>{loadError ?? "Siswa gagal dimuat."}</Alert>
-          <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-        </div>
+        <ErrorState message={loadError ?? "Siswa gagal dimuat."} onRetry={retry} />
       ) : students.length === 0 ? (
-        <div className="mt-3 rounded-3xl border border-dashed border-brand-200 bg-white/70 p-6 text-center text-sm text-muted">
+        <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
           Tidak ada siswa pada filter ini.
         </div>
       ) : (
         <>
-          <ul className="mt-3 space-y-2">
+          <div className="divide-y divide-outline-variant/70 overflow-hidden rounded-md border border-outline-variant/70 bg-card sm:hidden">
             {students.map((student) => (
-              <li key={student.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-3.5 transition hover:border-brand-200">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">
+              <div key={student.id} className="flex items-center gap-3 px-3 py-3">
+                <Avatar className="size-10 shrink-0">
+                  <AvatarFallback className="bg-secondary-container text-xs font-semibold text-on-secondary-container">
                     {initials(student.name)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{student.name}</p>
-                    <p className="text-xs text-muted">@{student.username} · {student.class.name}</p>
-                    <p className="text-xs text-muted">{student.email ?? "Email belum ada"}</p>
-                  </div>
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{student.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">@{student.username} · {student.class.name}</p>
+                  {student.email ? <p className="truncate text-xs text-muted-foreground">{student.email}</p> : null}
                 </div>
-                <Button type="button" variant="secondary" onClick={() => openEdit(student)}>Ubah</Button>
-              </li>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-11 shrink-0"
+                  onClick={() => openEdit(student)}
+                  aria-label={`Ubah data ${student.name}`}
+                >
+                  <Pencil className="size-4" />
+                </Button>
+              </div>
             ))}
-          </ul>
+          </div>
+
+          <Card className="hidden gap-0 overflow-hidden py-0 sm:flex">
+            <div className="overflow-x-auto">
+              <Table className="table-fixed">
+                <colgroup>
+                  <col className="w-1/4" />
+                  <col className="w-1/4" />
+                  <col className="hidden w-1/4 sm:table-column" />
+                  <col className="w-1/4" />
+                </colgroup>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Siswa</TableHead>
+                    <TableHead>Kelas</TableHead>
+                    <TableHead className="hidden sm:table-cell">Email</TableHead>
+                    <TableHead>Aksi</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {students.map((student) => (
+                    <TableRow key={student.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2.5">
+                          <Avatar className="size-8">
+                            <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                              {initials(student.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">{student.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">@{student.username}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm">{student.class.name}</TableCell>
+                      <TableCell className="hidden text-sm text-muted-foreground sm:table-cell">
+                        {student.email ?? "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button type="button" variant="outline" size="sm" onClick={() => openEdit(student)}>Ubah</Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
 
           {students.length < total ? (
-            <div className="mt-3 flex justify-center">
-              <Button type="button" variant="secondary" onClick={() => void loadMore()} loading={loadingMore}>
+            <div className="flex justify-center">
+              <Button type="button" variant="outline" onClick={() => void loadMore()} loading={loadingMore}>
                 {loadingMore ? "Memuat…" : `Muat ${Math.min(PAGE_SIZE, total - students.length)} siswa lagi`}
               </Button>
             </div>
@@ -380,13 +473,7 @@ export function StudentManager() {
         </>
       )}
 
-      {loadError && status === "ready" ? (
-        <div className="mt-3"><Alert>{loadError}</Alert></div>
-      ) : null}
-
-      <p className="mt-4 text-xs text-muted">
-        Tidak ada aksi hapus. Email siswa hanya bisa diubah siswa sendiri dari halaman Profil.
-      </p>
+      {loadError && status === "ready" ? <AppAlert>{loadError}</AppAlert> : null}
     </div>
   );
 }

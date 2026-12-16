@@ -23,7 +23,7 @@ const APP = process.env.E2E_BASE_URL ?? "http://localhost:5173";
 const API = process.env.E2E_API_URL ?? "http://localhost:5000/api";
 const PASSWORD = process.env.E2E_PASSWORD ?? "Omprengin123!";
 const ADMIN = "admin";
-const STAFF = "staff-1";
+const STAFF = "staff-2@omprengin.local";
 const STAMP = Date.now().toString(36);
 const CLASS_NAME = "E2E " + STAMP;
 const STUDENT_NAME = "Siswa E2E " + STAMP;
@@ -313,14 +313,16 @@ async function testAdmin() {
   await page.waitFor("document.body.innerText.includes('Dapur hari ini')", "admin home");
   check("admin home renders", true);
 
-  await page.nav(APP + "/admin/menu", "document.body.innerText.includes('Menu harian')", "admin menu page");
+  await page.nav(APP + "/admin/menu", "document.body.innerText.includes('Tambah menu hari ini')", "admin menu list");
+  check("admin menu list renders", true);
+
+  await page.nav(APP + "/admin/menu/edit", "document.body.innerText.includes('Tambah/Edit menu')", "admin menu editor");
   await page.waitFor("document.body.innerText.includes('Total produksi')", "menu form");
   check("admin menu page loads", true);
 
   if (!menuId) {
     await page.setValue("#menu-item-0", MENU_ITEM);
     await page.setValue("#total-produced", "10");
-    await page.setValue("#menu-logistics", "arrived");
     await page.eval("document.querySelector('form').requestSubmit(); true");
     await page.waitFor("document.body.innerText.includes('Menu berhasil disimpan.')", "menu save notice");
     const saved = await api("/menus?date=" + TODAY, { token: (await apiLogin(ADMIN, PASSWORD)).token });
@@ -331,6 +333,43 @@ async function testAdmin() {
     check("admin menu page shows existing menu", true);
   }
 
+  // Change to a status that differs from the current one, then put it back so the
+  // developer's own menu data is left exactly as it was found.
+  const logisticsLabels = {
+    no_activity: "Belum aktif",
+    cooking: "Sedang dimasak",
+    in_transit: "Dalam perjalanan",
+    arrived: "Sudah sampai",
+    containers_returned: "Sudah dikembalikan",
+  };
+  const adminToken = (await apiLogin(ADMIN, PASSWORD)).token;
+  const todayMenu = await api("/menus?date=" + TODAY, { token: adminToken });
+  const originalStatus = todayMenu.menu.logisticsStatus;
+  const targetStatus = originalStatus === "arrived" ? "cooking" : "arrived";
+
+  await page.nav(APP + "/admin", "document.body.innerText.includes('Status MBG')", "admin status card");
+  await page.clickButton(logisticsLabels[targetStatus]);
+  await page.waitFor("document.body.innerText.includes('Status MBG diperbarui.')", "status update notice");
+  check("admin updates MBG status", true);
+  await api("/menus/" + todayMenu.menu.id + "/logistics", {
+    method: "PATCH",
+    token: adminToken,
+    body: { logistics_status: originalStatus },
+  });
+
+  await page.nav(APP + "/admin/menu/edit", "document.body.innerText.includes('Tambah/Edit menu')", "admin menu draft");
+  await page.setValue("#menu-item-0", "Draft makanan");
+  // Use in-app links, not a full reload: the draft lives in memory for the app session.
+  await page.eval("document.querySelector('a[href=\"/admin\"]').click(); true");
+  await page.waitFor("location.pathname === '/admin'", "leave menu");
+  await page.waitFor("!!document.querySelector('a[href=\"/admin/menu/edit\"]')", "admin menu edit link");
+  await page.eval("document.querySelector('a[href=\"/admin/menu/edit\"]').click(); true");
+  await page.waitFor("location.pathname === '/admin/menu/edit'", "return to menu");
+  await page.waitFor("document.body.innerText.includes('Tambah/Edit menu')", "draft menu rendered");
+  await page.waitFor("!!document.querySelector('#menu-item-0')", "draft input rendered");
+  const draftValue = await page.eval("document.querySelector('#menu-item-0').value");
+  check("menu draft survives navigation", draftValue === "Draft makanan", draftValue);
+
   await page.nav(APP + "/admin/rekap", "document.body.innerText.includes('Rekap')", "admin recap");
   check("admin recap renders", true);
   return true;
@@ -338,27 +377,34 @@ async function testAdmin() {
 
 async function testStaff() {
   await login(STAFF, PASSWORD, "/staff");
-  await page.waitFor("document.body.innerText.includes('Operasional ompreng hari ini.')", "staff home");
+  await page.waitFor("document.body.innerText.includes('Kondisi MBG')", "staff home");
   check("staff home renders", true);
 
   await page.nav(APP + "/staff/qr", "document.body.innerText.includes('QR & scan')", "staff QR page");
   await page.clickButton("Buat QR");
   await page.waitFor("!!document.querySelector('code')", "QR token rendered");
   const token = await page.eval("document.querySelector('code').textContent.trim()");
-  check("staff generates QR", token.length >= 40, "token length " + token.length);
+  check("staff generates QR", token.length === 6, "token length " + token.length);
 
-  await page.nav(APP + "/staff/qr?tab=scan", "document.body.innerText.includes('1. Pindai QR')", "staff scan tab");
+  await page.nav(APP + "/staff/qr?tab=scan", "document.body.innerText.includes('Pindai QR')", "staff scan tab");
   await page.waitFor("!!document.querySelector('#student-search')", "student picker loaded");
   await page.setValue("#qr-token", token);
   await page.setValue("#student-search", STUDENT_NAME);
-  await page.waitFor("(() => { const sel = document.querySelector('#requester-student'); return !!sel && [...sel.options].some((option) => option.textContent.includes(" + JSON.stringify(STUDENT_NAME) + ")); })()", "student option");
+  // The picker is a shadcn/Radix Select: open the trigger, then click the rendered option.
+  await page.waitFor("!!document.querySelector('#requester-student')", "student picker ready");
+  await page.eval("document.querySelector('#requester-student').click(); true");
+  await page.waitFor(
+    "(() => { const trigger = document.querySelector('#requester-student'); return trigger && trigger.getAttribute('aria-expanded') === 'true'; })()",
+    "student picker opened",
+  );
+  await page.waitFor(
+    "(() => { return [...document.querySelectorAll('[role=\"option\"]')].some((option) => option.textContent.includes(" + JSON.stringify(STUDENT_NAME) + ")); })()",
+    "student option",
+  );
   const selected = await page.eval("(() => {"
-    + " const sel = document.querySelector('#requester-student');"
-    + " const option = [...sel.options].find((item) => item.textContent.includes(" + JSON.stringify(STUDENT_NAME) + "));"
+    + " const option = [...document.querySelectorAll('[role=\"option\"]')].find((item) => item.textContent.includes(" + JSON.stringify(STUDENT_NAME) + "));"
     + " if (!option) return false;"
-    + " const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;"
-    + " setter.call(sel, option.value);"
-    + " sel.dispatchEvent(new Event('change', { bubbles: true }));"
+    + " option.click();"
     + " return true;"
     + "})()");
   check("staff selects student", selected === true);
@@ -369,7 +415,7 @@ async function testStaff() {
   await page.nav(APP + "/staff/requests", "document.body.innerText.includes('Antrean request')", "staff requests");
   await page.waitFor("document.body.innerText.includes(" + JSON.stringify(STUDENT_NAME) + ")", "pending request row");
   const clicked = await page.eval("(() => {"
-    + " const row = [...document.querySelectorAll('li')].find((item) => item.innerText.includes(" + JSON.stringify(STUDENT_NAME) + "));"
+    + " const row = [...document.querySelectorAll('[data-slot=\"card\"]')].find((item) => item.innerText.includes(" + JSON.stringify(STUDENT_NAME) + "));"
     + " if (!row) return false;"
     + " const button = [...row.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Setujui');"
     + " if (!button) return false;"
@@ -384,7 +430,11 @@ async function testStaff() {
   await page.waitFor("document.body.innerText.includes(" + JSON.stringify(CLASS_NAME) + ")", "recap class row");
   check("staff recap lists the class", true);
 
-  return token;
+  // The token above is single-use and was consumed by the staff scan. Generate a
+  // fresh one for the student flow.
+  const freshStaff = await apiLogin(STAFF, PASSWORD);
+  const fresh = await api("/qr/generate", { method: "POST", token: freshStaff.token, body: {} });
+  return fresh.session.token;
 }
 
 async function testStudent(token) {
@@ -418,6 +468,37 @@ async function testStudent(token) {
 
   await page.nav(APP + "/siswa/profil", "document.body.innerText.includes('Profil')", "student profile");
   check("student profile renders", true);
+
+  const profile = await api("/auth/me", { token: studentAuth.token });
+  const patched = await api("/auth/me", {
+    method: "PATCH",
+    token: studentAuth.token,
+    body: { name: profile.user.name, username: profile.user.username },
+  });
+  check(
+    "profile update keeps data",
+    patched.user.name === profile.user.name && patched.user.username === profile.user.username,
+  );
+
+  // 1x1 PNG, enough to prove the avatar route validates, resizes, and stores a photo.
+  const avatarForm = new FormData();
+  avatarForm.append(
+    "image",
+    new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWM4ISeHFTEMLQkAkL9BAaxyLUcAAAAASUVORK5CYII=", "base64")], { type: "image/png" }),
+    "avatar.png",
+  );
+  const avatarRes = await fetch(API + "/auth/me/avatar", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + studentAuth.token },
+    body: avatarForm,
+  });
+  const avatarData = await avatarRes.json();
+  check(
+    "profile avatar uploads",
+    avatarRes.ok && typeof avatarData.user.avatarUrl === "string" && avatarData.user.avatarUrl.startsWith("/uploads/avatars/"),
+    avatarData.user?.avatarUrl,
+  );
+  await api("/auth/me/avatar", { method: "DELETE", token: studentAuth.token });
 }
 
 async function cleanup() {
@@ -484,6 +565,7 @@ try {
   const cause = error instanceof Error && error.cause ? " cause: " + String(error.cause) : "";
   console.error("E2E failed: " + (error instanceof Error ? error.stack ?? error.message : String(error)) + cause);
   if (page) {
+    if (page.exceptions.length > 0) console.error("page exceptions: " + page.exceptions.join(" | "));
     try {
       mkdirSync(path.join(HERE, "artifacts"), { recursive: true });
       await page.screenshot(path.join(HERE, "artifacts", "failure.png"));

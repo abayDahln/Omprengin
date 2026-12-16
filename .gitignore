@@ -44,3 +44,6 @@ docs/product_requirements_document_omprengin.md
 ~$*
 *.drawio.bkp
 *.drawio.dtmp
+prototype/
+docs/
+.opencode/

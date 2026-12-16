@@ -1,19 +1,18 @@
-import { Suspense } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Suspense, useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { LogOut } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Brand } from "./Brand";
 import { Icon } from "./Icon";
 import { OfflineBanner } from "./OfflineBanner";
 import { PageFallback } from "./PageFallback";
 import { useAuth } from "../features/auth/auth-context";
 import { ROLE_LABEL } from "../features/auth/role-home";
-import { NAV_ITEMS } from "../features/navigation/nav-items";
-import type { Role } from "../lib/types";
-
-const ROLE_BADGE: Record<Role, string> = {
-  ADMIN_DAPUR: "bg-brand-50 text-brand-700 ring-brand-100",
-  STAFF_SEKOLAH: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-  SISWA: "bg-sky-50 text-sky-700 ring-sky-100",
-};
+import { MOBILE_NAV_ITEMS, NAV_ITEMS, SCAN_ACTION, type NavItem } from "../features/navigation/nav-items";
+import { listStaffRequests } from "../features/requests/api";
+import { jakartaToday } from "../lib/dates";
+import { cn } from "@/lib/utils";
 
 function initials(name: string): string {
   return name
@@ -24,70 +23,138 @@ function initials(name: string): string {
     .join("");
 }
 
+function DesktopNav({ item }: { item: NavItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) =>
+        cn(
+          "flex h-12 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors",
+          isActive
+            ? "bg-secondary-container text-on-secondary-container"
+            : "text-on-surface-variant hover:bg-on-surface/8 hover:text-on-surface",
+        )
+      }
+    >
+      <Icon name={item.icon} className="size-4.5" />
+      {item.label}
+    </NavLink>
+  );
+}
+
+function MobileTab({ item, badge = 0 }: { item: NavItem; badge?: number }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className="flex flex-col items-center justify-center gap-1 px-1 py-1 text-[11px] font-medium transition-colors"
+    >
+      {({ isActive }) => (
+        <>
+          <span className="relative">
+            <span
+              className={cn(
+                "grid h-8 min-w-16 place-items-center rounded-full transition-colors",
+                isActive
+                  ? "bg-secondary-container text-on-secondary-container"
+                  : "text-on-surface-variant",
+              )}
+            >
+              <Icon name={item.icon} className={cn("size-5", isActive ? "stroke-[2.4]" : "")} />
+            </span>
+            {badge > 0 ? (
+              <span className="absolute -top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
+                {badge > 99 ? "99+" : badge}
+              </span>
+            ) : null}
+          </span>
+          <span className={cn("max-w-full truncate", isActive ? "text-on-surface" : "text-on-surface-variant")}>
+            {item.label}
+          </span>
+        </>
+      )}
+    </NavLink>
+  );
+}
+
 export function RoleShell() {
   const { session, logout } = useAuth();
+  const location = useLocation();
+  const role = session?.user.role;
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (role !== "STAFF_SEKOLAH") return;
+    let active = true;
+    const load = () => {
+      listStaffRequests({ status: "PENDING", date: jakartaToday(), limit: 100 })
+        .then((requests) => {
+          if (active) setPendingCount(requests.length);
+        })
+        .catch(() => {
+          // Keep the last known count; the next tick can recover.
+        });
+    };
+    void load();
+    const timer = window.setInterval(load, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [role, location.pathname]);
+
   if (!session) return null;
   const { user } = session;
   const items = NAV_ITEMS[user.role];
+  const mobileItems = MOBILE_NAV_ITEMS[user.role];
+  const scan = SCAN_ACTION[user.role];
+  const leftCount = Math.ceil(mobileItems.length / 2);
+  const columns = mobileItems.length + (scan ? 1 : 0);
+  const badgeFor = (item: NavItem) => (item.to === "/staff/requests" ? pendingCount : 0);
 
   return (
-    <div className="min-h-dvh bg-cream">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-line bg-white lg:flex">
-        <div className="px-5 py-6">
+    <div className="min-h-dvh bg-background">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-outline-variant/60 bg-card text-sidebar-foreground lg:flex">
+        <div className="flex h-16 items-center px-4">
           <Brand subtitle="Distribusi ompreng MBG" />
         </div>
 
-        <div className="mx-3 mb-5 flex items-center gap-3 rounded-2xl bg-brand-50/70 p-3 ring-1 ring-brand-100">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-500 text-xs font-bold text-white">
-            {initials(user.name)}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-ink">{user.name}</span>
-            <span className="block text-xs text-muted">{ROLE_LABEL[user.role]}</span>
-          </span>
+        <div className="px-3 py-3">
+          <div className="flex items-center gap-2.5 rounded-lg bg-secondary-container p-3">
+            <Avatar className="size-8">
+              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
+                {initials(user.name)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{user.name}</span>
+              <span className="block text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
+            </span>
+          </div>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3" aria-label="Navigasi utama">
+        <nav className="flex-1 space-y-1.5 px-3 py-1" aria-label="Navigasi utama">
           {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition ${
-                isActive
-                  ? "bg-brand-50 font-semibold text-brand-700 ring-1 ring-brand-100"
-                  : "font-medium text-muted hover:bg-brand-50/60 hover:text-ink"
-              }`}
-            >
-              <Icon name={item.icon} className="size-5" />
-              {item.label}
-            </NavLink>
+            <DesktopNav key={item.to} item={item} />
           ))}
         </nav>
 
-        <div className="border-t border-line p-3">
-          <button
+        <div className="p-3">
+          <Button
             type="button"
+            variant="ghost"
+            className="w-full justify-start text-muted-foreground"
             onClick={() => void logout()}
-            className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-muted transition hover:bg-brand-50/60 hover:text-ink"
           >
-            <Icon name="logout" className="size-5" />
+            <LogOut className="size-4.5" />
             Keluar
-          </button>
+          </Button>
         </div>
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-10 border-b border-line bg-cream/90 backdrop-blur lg:hidden">
-          <div className="mx-auto flex h-16 max-w-3xl items-center gap-3 px-4">
-            <Brand />
-            <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${ROLE_BADGE[user.role]}`}>
-              {ROLE_LABEL[user.role]}
-            </span>
-          </div>
-        </header>
-
-        <main className="mx-auto w-full max-w-3xl px-4 py-6 pb-28 sm:px-5 lg:px-8 lg:py-10 lg:pb-14">
+        <main className="mx-auto w-full max-w-4xl bg-surface px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8 lg:pb-12">
           <OfflineBanner />
           <Suspense fallback={<PageFallback />}>
             <Outlet />
@@ -95,27 +162,40 @@ export function RoleShell() {
         </main>
       </div>
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur lg:hidden" aria-label="Navigasi bawah">
-        <div className="mx-auto grid max-w-lg px-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
-          {items.map((item) => (
+      <nav className="fixed inset-x-0 bottom-0 z-30 lg:hidden" aria-label="Navigasi bawah">
+        <div className="relative mx-auto max-w-lg">
+          {scan ? (
             <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `flex flex-col items-center gap-0.5 px-1 py-2 text-xs font-semibold transition ${
-                isActive ? "text-brand-700" : "text-muted hover:text-ink"
-              }`}
+              to={scan.to}
+              aria-label={scan.label}
+              className="absolute -top-5 left-1/2 z-10 grid size-14 -translate-x-1/2 place-items-center rounded-2xl bg-primary-container text-on-primary-container shadow-elevation-2 transition active:scale-95"
             >
-              {({ isActive }) => (
-                <>
-                  <span className={`grid size-9 place-items-center rounded-2xl transition ${isActive ? "bg-brand-50 text-brand-600" : ""}`}>
-                    <Icon name={item.icon} className="size-5" />
-                  </span>
-                  {item.label}
-                </>
-              )}
+              <Icon name={scan.icon} className="size-6" />
             </NavLink>
-          ))}
+          ) : null}
+
+          <div className="safe-bottom rounded-t-[28px] border-t border-outline-variant/60 bg-card pt-2 backdrop-blur">
+            <div
+              className="grid items-stretch"
+              style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+            >
+              {scan ? (
+                <>
+                  {mobileItems.slice(0, leftCount).map((item) => (
+                    <MobileTab key={item.to} item={item} badge={badgeFor(item)} />
+                  ))}
+                  <span aria-hidden="true" className="flex flex-col items-center justify-end truncate px-1 py-1 text-[11px] font-semibold text-foreground">
+                    {scan.text}
+                  </span>
+                  {mobileItems.slice(leftCount).map((item) => (
+                    <MobileTab key={item.to} item={item} badge={badgeFor(item)} />
+                  ))}
+                </>
+              ) : (
+                mobileItems.map((item) => <MobileTab key={item.to} item={item} badge={badgeFor(item)} />)
+              )}
+            </div>
+          </div>
         </div>
       </nav>
     </div>

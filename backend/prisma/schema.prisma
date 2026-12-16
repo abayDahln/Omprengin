@@ -65,6 +65,7 @@ model User {
   // Primary login identifier, always stored lowercase. Email is optional and can also be used to log in.
   username         String                @unique @db.VarChar(30)
   email            String?               @unique @db.VarChar(254)
+  avatarUrl        String?               @map("avatar_url") @db.VarChar(500)
   passwordHash     String                @map("password_hash") @db.VarChar(255)
   // Incremented on password change/logout to revoke all previously issued tokens.
   tokenVersion     Int                   @default(0) @map("token_version")
@@ -122,14 +123,16 @@ model QrSession {
   id          Int                   @id @default(autoincrement())
   generatedBy Int                   @map("generated_by")
   date        DateTime              @db.Date
-  type        QrSessionType
-  qrToken     String                @unique @map("qr_token") @db.VarChar(64)
+  // Single-use: set when a request consumes this token. A partial unique index keeps
+  // the token unique only while usedAt is null, so a used code can be reissued later.
+  qrToken     String                @map("qr_token") @db.VarChar(64)
+  usedAt      DateTime?             @map("used_at") @db.Timestamptz(6)
   expiresAt   DateTime              @map("expires_at") @db.Timestamptz(6)
   generator   User                  @relation(fields: [generatedBy], references: [id], onDelete: Restrict)
   logs        DistributionLog[]
   requests    DistributionRequest[]
 
-  @@index([generatedBy, date, type, expiresAt])
+  @@index([generatedBy, date, expiresAt])
   @@map("qr_sessions")
 }
 
@@ -160,6 +163,8 @@ model DistributionRequest {
   requesterId     Int                       @map("requester_id")
   classId         Int?                      @map("class_id")
   scannedById     Int                       @map("scanned_by_id")
+  // The requester chooses pickup or return; the QR token itself is type-agnostic.
+  type            QrSessionType
   quantity        Int
   status          DistributionRequestStatus @default(PENDING)
   reviewedById    Int?                      @map("reviewed_by_id")

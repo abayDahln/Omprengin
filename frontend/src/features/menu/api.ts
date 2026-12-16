@@ -11,7 +11,7 @@ export interface MenuInput {
   fat: number;
   fiber: number;
   safe_until: string;
-  logistics_status: LogisticsStatus;
+  logistics_status?: LogisticsStatus;
 }
 
 /** Public today's menu; 404 simply means the kitchen has not filled it yet. */
@@ -36,8 +36,30 @@ export async function fetchMenu(date: string, signal?: AbortSignal): Promise<Men
   }
 }
 
+/** Admin history list, newest first. */
+export async function listMenus(
+  params: { from?: string; to?: string; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<Menu[]> {
+  const query = new URLSearchParams();
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  if (params.limit) query.set("limit", String(params.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  const { menus } = await apiFetch<{ menus: Menu[] }>(`/menus/history${suffix}`, { signal });
+  return menus;
+}
+
 export async function saveMenu(input: MenuInput): Promise<Menu> {
   const { menu } = await apiFetch<{ menu: Menu }>("/menus", { method: "POST", body: input });
+  return menu;
+}
+
+export async function updateMenuLogistics(id: number, status: LogisticsStatus): Promise<Menu> {
+  const { menu } = await apiFetch<{ menu: Menu }>(`/menus/${id}/logistics`, {
+    method: "PATCH",
+    body: { logistics_status: status },
+  });
   return menu;
 }
 

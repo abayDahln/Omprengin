@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { markOnboardingSeen } from "../../lib/onboarding";
 import { ONBOARDING_SLIDES } from "./slides";
+import { cn } from "@/lib/utils";
 
 const SWIPE_THRESHOLD = 48;
 const SLIDE_MOTION =
   "transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
 
 /**
- * First-run intro shown before login. The photo and the card copy slide in
- * sync, while the blue card and its controls stay in place. Arrow keys and
- * Escape still work on desktop.
+ * First-run intro shown before login. Only the photos slide; the card copy
+ * updates in place. Arrow keys and Escape still work on desktop.
  */
 export function OnboardingPage() {
   const navigate = useNavigate();
@@ -72,7 +74,7 @@ export function OnboardingPage() {
 
   return (
     <div
-      className="flex h-dvh w-full touch-pan-y flex-col overflow-hidden bg-white"
+      className="flex h-dvh w-full touch-pan-y flex-col overflow-hidden bg-background"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -83,7 +85,7 @@ export function OnboardingPage() {
               key={item.key}
               aria-hidden={slideIndex !== index}
               inert={slideIndex !== index}
-              className="h-full w-full shrink-0 bg-white"
+              className="h-full w-full shrink-0 bg-background"
             >
               <img
                 src={item.image}
@@ -96,26 +98,15 @@ export function OnboardingPage() {
         </div>
       </div>
 
-      <div className="flex min-h-[37dvh] shrink-0 flex-col rounded-t-[2rem] bg-brand-600 shadow-[0_-18px_40px_-28px_rgba(2,32,77,0.45)]">
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] pt-7 sm:px-8">
-          <div className="overflow-hidden">
-            <div className={`flex ${SLIDE_MOTION}`} style={track}>
-              {ONBOARDING_SLIDES.map((item, slideIndex) => (
-                <div
-                  key={item.key}
-                  aria-hidden={slideIndex !== index}
-                  inert={slideIndex !== index}
-                  className="w-full shrink-0 text-center"
-                >
-                  <h1 className="font-display text-lg font-bold uppercase tracking-[0.1em] text-white">
-                    {item.title}
-                  </h1>
-                  <p className="mx-auto mt-2.5 max-w-sm text-sm leading-relaxed text-white/75">
-                    {item.description}
-                  </p>
-                </div>
-              ))}
-            </div>
+      <div className="flex min-h-[37dvh] shrink-0 flex-col rounded-t-2xl bg-primary text-primary-foreground">
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] pt-8 sm:px-8">
+          <div className="flex flex-1 flex-col justify-center text-center">
+            <h1 className="text-lg font-semibold uppercase tracking-[0.1em] sm:text-xl">
+              {slide.title}
+            </h1>
+            <p className="mx-auto mt-2.5 max-w-sm text-sm text-primary-foreground/75">
+              {slide.description}
+            </p>
           </div>
 
           <div className="mt-5 flex justify-center gap-1.5" role="group" aria-label="Pilih slide">
@@ -126,44 +117,37 @@ export function OnboardingPage() {
                 onClick={() => setIndex(slideIndex)}
                 aria-label={`Slide ${slideIndex + 1}: ${item.title}`}
                 aria-current={slideIndex === index ? "true" : undefined}
-                className="grid h-6 place-items-center rounded-full px-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="grid h-6 place-items-center rounded-full px-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
               >
                 <span
-                  className={`block h-1.5 rounded-full transition-all duration-300 ${
-                    slideIndex === index ? "w-6 bg-white" : "w-1.5 bg-white/30"
-                  }`}
+                  className={cn(
+                    "block h-1.5 rounded-full transition-all duration-300",
+                    slideIndex === index ? "w-6 bg-primary-foreground" : "w-1.5 bg-primary-foreground/30",
+                  )}
                 />
               </button>
             ))}
           </div>
 
           <div className="mt-auto flex items-center justify-between gap-4 pt-6">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={finish}
-              className="-ml-2 inline-flex h-11 items-center rounded-full px-2 text-sm font-semibold text-white/70 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="text-primary-foreground/70 hover:bg-primary-foreground/10 hover:text-primary-foreground"
             >
               Lewati
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="secondary"
               onClick={next}
-              className="grid size-12 place-items-center rounded-full bg-white text-brand-600 shadow-float transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-95"
+              size={isLast ? "lg" : "icon-lg"}
+              className={cn("bg-background text-primary hover:bg-background/90", isLast ? "px-6" : "rounded-full")}
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="size-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-              <span className="sr-only">{isLast ? "Mulai" : "Lanjut"}</span>
-            </button>
+              {isLast ? "Mulai" : <ArrowRight className="size-5" />}
+              {!isLast ? <span className="sr-only">Lanjut</span> : null}
+            </Button>
           </div>
         </div>
       </div>

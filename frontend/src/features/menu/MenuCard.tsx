@@ -1,8 +1,11 @@
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { assetUrl } from "../../lib/http";
 import { formatNumber } from "../../lib/format";
-import { formatTime } from "../../lib/dates";
 import type { Menu } from "../../lib/types";
-import { LogisticsBadge } from "./LogisticsBadge";
+import { SafeUntilCountdown } from "../../components/SafeUntilCountdown";
+import { cn } from "@/lib/utils";
+import { LogisticsStepper } from "./LogisticsStepper";
 
 const NUTRITION = [
   { label: "Kalori", unit: "kkal", key: "calories" },
@@ -12,50 +15,97 @@ const NUTRITION = [
   { label: "Serat", unit: "g", key: "fiber" },
 ] as const;
 
-export function MenuCard({ menu }: { menu: Menu }) {
+function MenuItemList({ items }: { items: string[] }) {
+  return (
+    <ul className="divide-y divide-outline-variant/70">
+      {items.map((item, index) => (
+        <li
+          key={`${item}-${index}`}
+          className="flex items-center gap-3 py-3 text-sm first:pt-0 last:pb-0"
+        >
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-container text-xs font-semibold text-on-primary-container">
+            {index + 1}
+          </span>
+          <span className="min-w-0 flex-1">{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function MenuCard({
+  menu,
+  compact = false,
+  showLogistics = true,
+  embedded = false,
+}: {
+  menu: Menu;
+  compact?: boolean;
+  showLogistics?: boolean;
+  embedded?: boolean;
+}) {
   const image = assetUrl(menu.imageUrl);
 
-  return (
-    <article className="card overflow-hidden">
+  if (compact) {
+    return (
+      <div className="space-y-3">
+        {image ? (
+          <img src={image} alt="Foto menu hari ini" className="aspect-[16/9] w-full rounded-lg object-cover" />
+        ) : null}
+        <MenuItemList items={menu.menuItems} />
+      </div>
+    );
+  }
+
+  const content = (
+    <>
       {image ? (
-        <div className="relative">
-          <img src={image} alt="Foto menu hari ini" className="aspect-[16/9] w-full object-cover" />
-          <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur">
-            Menu hari ini
-          </span>
-        </div>
+        <img
+          src={image}
+          alt="Foto menu hari ini"
+          className={cn("aspect-[16/9] w-full object-cover", embedded && "max-h-80")}
+        />
       ) : null}
 
-      <div className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <LogisticsBadge status={menu.logisticsStatus} />
-          <span className="text-xs text-muted">Batas aman {formatTime(menu.safeUntil)}</span>
-        </div>
+      <div className="space-y-4 p-4 sm:p-5">
+        {showLogistics ? (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">Kondisi MBG</span>
+              <SafeUntilCountdown safeUntil={menu.safeUntil} />
+            </div>
+            <LogisticsStepper status={menu.logisticsStatus} />
+          </div>
+        ) : null}
 
-        <ul className="mt-4 flex flex-wrap gap-2">
-          {menu.menuItems.map((item, index) => (
-            <li key={`${item}-${index}`} className="rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-800 ring-1 ring-brand-100">
-              {item}
-            </li>
-          ))}
-        </ul>
+        <MenuItemList items={menu.menuItems} />
 
-        <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <Separator />
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
           {NUTRITION.map(({ label, unit, key }) => (
-            <div key={key} className="rounded-2xl bg-cream px-3 py-2.5">
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="mt-0.5 text-sm font-semibold text-ink">
-                {formatNumber(menu[key])} <span className="text-xs font-normal text-muted">{unit}</span>
+            <div key={key}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-0.5 text-sm font-medium tabular-nums">
+                {formatNumber(menu[key])} <span className="text-xs font-normal text-muted-foreground">{unit}</span>
               </dd>
             </div>
           ))}
         </dl>
 
-        <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-          <span className="text-sm text-muted">Total produksi</span>
-          <span className="text-lg font-bold text-brand-700">{formatNumber(menu.totalProduced)} <span className="text-sm font-semibold">porsi</span></span>
+        <Separator />
+
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">Total produksi</span>
+          <span className="text-lg font-semibold tabular-nums text-primary">
+            {formatNumber(menu.totalProduced)} <span className="text-sm font-medium">porsi</span>
+          </span>
         </div>
       </div>
-    </article>
+    </>
   );
+
+  if (embedded) return <div className="min-w-0">{content}</div>;
+
+  return <Card className="gap-0 overflow-hidden py-0">{content}</Card>;
 }

@@ -1,17 +1,32 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { QuickLink } from "../../components/QuickLink";
-import { Spinner } from "../../components/ui/Spinner";
+import { Package, RefreshCw, RotateCcw } from "lucide-react";
+import { PageHeader } from "../../components/PageHeader";
+import { ProgressBlock } from "../../components/ProgressBlock";
+import { AppAlert, ErrorState } from "../../components/feedback";
+import { PullToRefresh } from "../../components/PullToRefresh";
+import { SafeUntilCountdown } from "../../components/SafeUntilCountdown";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDateLong, formatDateTime, jakartaToday } from "../../lib/dates";
 import { errorMessage } from "../../lib/http";
-import type { ClassSummary, Distribution, Menu } from "../../lib/types";
+import { REQUEST_TYPE_LABELS } from "../../lib/labels";
+import type {
+  ClassSummary,
+  Distribution,
+  DistributionRequest,
+  Menu,
+} from "../../lib/types";
+import { cn } from "@/lib/utils";
 import { useAuth } from "../auth/auth-context";
 import { fetchMyClass } from "../distributions/api";
 import { StatusBadge } from "../distributions/StatusBadge";
 import { MenuCard } from "../menu/MenuCard";
+import { LogisticsStepper } from "../menu/LogisticsStepper";
 import { fetchTodayMenu } from "../menu/api";
-import { listMyRequests } from "../requests/api";
+import { listClassRequests, listMyRequests } from "../requests/api";
+import { RequestStatusBadge } from "../requests/RequestStatusBadge";
 
 type MenuState = { status: "loading" | "ready" | "error"; menu: Menu | null; message?: string };
 type ClassState = {
@@ -19,20 +34,62 @@ type ClassState = {
   data: { class: ClassSummary; distribution: Distribution | null } | null;
   message?: string;
 };
-type PendingState = { status: "loading" | "ready" | "error"; count: number; message?: string };
+type ListState = { status: "loading" | "ready" | "error"; requests: DistributionRequest[]; message?: string };
 
-function Progress({ label, value, max }: { label: string; value: number; max: number }) {
-  const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+interface HeroModel {
+  title: string;
+  description: string;
+  action: { to: string; label: string } | null;
+  tone: "primary" | "amber" | "emerald" | "destructive" | "neutral";
+  retryClass: boolean;
+}
+
+function HeroCard({
+  hero,
+  menu,
+  menuStatus,
+  onRetryClass,
+}: {
+  hero: HeroModel;
+  menu: Menu | null;
+  menuStatus: MenuState["status"];
+  onRetryClass: () => void;
+}) {
   return (
-    <div>
-      <div className="flex items-center justify-between text-xs text-muted">
-        <span>{label}</span>
-        <span className="font-semibold text-ink">{value} / {max}</span>
-      </div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-brand-100">
-        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${percent}%` }} />
-      </div>
-    </div>
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardContent className="space-y-3 p-4">
+        {menuStatus !== "error" ? (
+          <div className="space-y-2">
+            <span className="text-xs font-medium text-muted-foreground">Kondisi MBG</span>
+            {menuStatus === "loading" ? (
+              <Skeleton className="h-12 w-full rounded-lg" />
+            ) : (
+              <LogisticsStepper status={menu?.logisticsStatus ?? "no_activity"} />
+            )}
+          </div>
+        ) : null}
+
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold leading-tight">{hero.title}</h2>
+          <p className="text-sm text-muted-foreground">{hero.description}</p>
+        </div>
+
+        {hero.action || hero.retryClass ? (
+          <div className="flex flex-wrap gap-2">
+            {hero.action ? (
+              <Button asChild>
+                <Link to={hero.action.to}>{hero.action.label}</Link>
+              </Button>
+            ) : null}
+            {hero.retryClass ? (
+              <Button type="button" variant="outline" onClick={onRetryClass}>
+                Coba lagi
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -40,160 +97,475 @@ export function StudentHomePage() {
   const { session } = useAuth();
   const [menuState, setMenuState] = useState<MenuState>({ status: "loading", menu: null });
   const [classState, setClassState] = useState<ClassState>({ status: "loading", data: null });
-  const [pendingState, setPendingState] = useState<PendingState>({ status: "loading", count: 0 });
-  const [reloadKey, setReloadKey] = useState(0);
+  const [activityState, setActivityState] = useState<ListState>({ status: "loading", requests: [] });
+  const [pendingState, setPendingState] = useState<ListState>({ status: "loading", requests: [] });
+  const [refreshing, setRefreshing] = useState(false);
+  const [reloading, setReloading] = useState(false);
+
+  const controllers = useRef<AbortController[]>([]);
+  const menuAbort = useRef<AbortController | null>(null);
+  const classAbort = useRef<AbortController | null>(null);
+  const activityAbort = useRef<AbortController | null>(null);
+  const pendingAbort = useRef<AbortController | null>(null);
+
+  const startRequest = useCallback((target: typeof menuAbort) => {
+    target.current?.abort();
+    const controller = new AbortController();
+    target.current = controller;
+    controllers.current.push(controller);
+    return controller;
+  }, []);
+
+  const finishRequest = useCallback((controller: AbortController) => {
+    controllers.current = controllers.current.filter((item) => item !== controller);
+  }, []);
+
+  const loadMenu = useCallback(async (silent = false) => {
+    const controller = startRequest(menuAbort);
+    if (!silent) setMenuState({ status: "loading", menu: null });
+    try {
+      const menu = await fetchTodayMenu(controller.signal);
+      if (!controller.signal.aborted) setMenuState({ status: "ready", menu });
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setMenuState({ status: "error", menu: null, message: errorMessage(caught) });
+      }
+    } finally {
+      finishRequest(controller);
+    }
+  }, [finishRequest, startRequest]);
+
+  const loadClass = useCallback(async (silent = false) => {
+    const controller = startRequest(classAbort);
+    if (!silent) setClassState({ status: "loading", data: null });
+    try {
+      const data = await fetchMyClass(controller.signal);
+      if (!controller.signal.aborted) setClassState({ status: "ready", data });
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setClassState({ status: "error", data: null, message: errorMessage(caught) });
+      }
+    } finally {
+      finishRequest(controller);
+    }
+  }, [finishRequest, startRequest]);
+
+  const loadActivities = useCallback(async (silent = false) => {
+    const controller = startRequest(activityAbort);
+    if (!silent) setActivityState({ status: "loading", requests: [] });
+    try {
+      const requests = await listClassRequests(
+        { date: jakartaToday(), limit: 500 },
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setActivityState({ status: "ready", requests });
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setActivityState({ status: "error", requests: [], message: errorMessage(caught) });
+      }
+    } finally {
+      finishRequest(controller);
+    }
+  }, [finishRequest, startRequest]);
+
+  const loadPending = useCallback(async (silent = false) => {
+    const controller = startRequest(pendingAbort);
+    if (!silent) setPendingState({ status: "loading", requests: [] });
+    try {
+      const requests = await listMyRequests(
+        { status: "PENDING", date: jakartaToday(), limit: 100 },
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setPendingState({ status: "ready", requests });
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setPendingState({ status: "error", requests: [], message: errorMessage(caught) });
+      }
+    } finally {
+      finishRequest(controller);
+    }
+  }, [finishRequest, startRequest]);
+
+  const loadAll = useCallback(async (silent = false) => {
+    await Promise.allSettled([
+      loadMenu(silent),
+      loadClass(silent),
+      loadActivities(silent),
+      loadPending(silent),
+    ]);
+  }, [loadActivities, loadClass, loadMenu, loadPending]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    // Initial state is already "loading"; a silent load avoids a redundant state write in the effect.
+    void loadAll(true);
+    return () => {
+      controllers.current.forEach((controller) => controller.abort());
+      controllers.current = [];
+    };
+  }, [loadAll]);
 
-    fetchTodayMenu(controller.signal)
-      .then((menu) => {
-        if (!controller.signal.aborted) setMenuState({ status: "ready", menu });
-      })
-      .catch((caught) => {
-        if (!controller.signal.aborted) setMenuState({ status: "error", menu: null, message: errorMessage(caught) });
-      });
+  const handlePullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await loadAll(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadAll]);
 
-    fetchMyClass(controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setClassState({ status: "ready", data });
-      })
-      .catch((caught) => {
-        if (!controller.signal.aborted) setClassState({ status: "error", data: null, message: errorMessage(caught) });
-      });
-
-    listMyRequests({ status: "PENDING", limit: 100 }, controller.signal)
-      .then((requests) => {
-        if (!controller.signal.aborted) setPendingState({ status: "ready", count: requests.length });
-      })
-      .catch((caught) => {
-        if (!controller.signal.aborted) setPendingState({ status: "error", count: 0, message: errorMessage(caught) });
-      });
-
-    return () => controller.abort();
-  }, [reloadKey]);
-
-  function retry() {
-    setMenuState({ status: "loading", menu: null });
-    setClassState({ status: "loading", data: null });
-    setPendingState({ status: "loading", count: 0 });
-    setReloadKey((key) => key + 1);
-  }
+  const handleReload = useCallback(async () => {
+    setReloading(true);
+    try {
+      await loadAll(true);
+    } finally {
+      setReloading(false);
+    }
+  }, [loadAll]);
 
   const classInfo = classState.data?.class ?? session?.user.class ?? null;
   const distribution = classState.data?.distribution ?? null;
-  const remaining = distribution ? distribution.totalPickedUp - distribution.totalReturned : 0;
+  const menu = menuState.menu;
+  const pickedUp = distribution?.totalPickedUp ?? 0;
+  const returned = distribution?.totalReturned ?? 0;
+  const outstanding = Math.max(0, pickedUp - returned);
+  const remainingQuota = classInfo ? Math.max(0, classInfo.studentCapacity - pickedUp) : 0;
+  const pendingPickup = pendingState.requests.find((request) => request.type === "PICKUP") ?? null;
+  const pendingReturn = pendingState.requests.find((request) => request.type === "RETURN") ?? null;
+
+  const hero: HeroModel = (() => {
+    if (classState.status === "error") {
+      return {
+        title: "Status kelas gagal dimuat",
+        description: classState.message ?? "Coba lagi nanti.",
+        action: null,
+        tone: "destructive",
+        retryClass: true,
+      };
+    }
+
+    if (!classInfo) {
+      return {
+        title: "Akun belum terhubung ke kelas",
+        description: "Hubungi Staff Sekolah.",
+        action: null,
+        tone: "neutral",
+        retryClass: false,
+      };
+    }
+
+    if (!distribution) {
+      if (pendingPickup) {
+        return {
+          title: "Menunggu persetujuan pengambilan",
+          description: `Pengajuan ${pendingPickup.quantity} porsi untuk ${classInfo.name} sedang menunggu tinjauan Staff Sekolah.`,
+          action: { to: "/siswa/riwayat", label: "Lihat status pengajuan" },
+          tone: "amber",
+          retryClass: false,
+        };
+      }
+
+      if (menuState.status === "loading") {
+        return {
+          title: "Memuat kondisi MBG…",
+          description: "Tunggu beberapa saat.",
+          action: null,
+          tone: "neutral",
+          retryClass: false,
+        };
+      }
+
+      if (menuState.status === "error") {
+        return {
+          title: "Status MBG belum tersedia",
+          description: "Coba lagi nanti.",
+          action: null,
+          tone: "destructive",
+          retryClass: false,
+        };
+      }
+
+      if (!menu) {
+        return {
+          title: "MBG belum aktif hari ini",
+          description: "Menu belum tersedia.",
+          action: null,
+          tone: "neutral",
+          retryClass: false,
+        };
+      }
+
+      if (menu.logisticsStatus === "cooking") {
+        return {
+          title: "MBG sedang dimasak",
+          description: "Makanan sedang disiapkan.",
+          action: null,
+          tone: "amber",
+          retryClass: false,
+        };
+      }
+
+      if (menu.logisticsStatus === "in_transit") {
+        return {
+          title: "MBG dalam perjalanan ke sekolah",
+          description: "Ompreng sedang dikirim ke sekolah.",
+          action: null,
+          tone: "amber",
+          retryClass: false,
+        };
+      }
+
+      if (menu.logisticsStatus === "arrived") {
+        return {
+          title: "MBG sudah sampai di sekolah",
+          description: "Kelasmu belum mengambil ompreng.",
+          action: { to: "/siswa/scan", label: "Scan QR pengambilan" },
+          tone: "primary",
+          retryClass: false,
+        };
+      }
+
+      if (menu.logisticsStatus === "containers_returned") {
+        return {
+          title: "Distribusi MBG hari ini selesai",
+          description: "Ompreng sudah dikembalikan.",
+          action: null,
+          tone: "emerald",
+          retryClass: false,
+        };
+      }
+
+      return {
+        title: "MBG belum aktif",
+        description: "Tunggu beberapa saat.",
+        action: null,
+        tone: "neutral",
+        retryClass: false,
+      };
+    }
+
+    if (outstanding > 0) {
+      if (pendingReturn) {
+        return {
+          title: "Menunggu persetujuan pengembalian",
+          description: `Pengajuan pengembalian ${pendingReturn.quantity} porsi sedang ditinjau.`,
+          action: { to: "/siswa/riwayat", label: "Lihat status pengajuan" },
+          tone: "amber",
+          retryClass: false,
+        };
+      }
+      return {
+        title: `${outstanding} ompreng belum kembali`,
+        description:
+          distribution.status === "DISCREPANCY"
+            ? "Tercatat sebagai selisih."
+            : "Kembalikan lewat QR pengembalian.",
+        action: { to: "/siswa/scan", label: "Scan QR pengembalian" },
+        tone: distribution.status === "DISCREPANCY" ? "destructive" : "amber",
+        retryClass: false,
+      };
+    }
+
+    return {
+      title: "Semua ompreng kelas sudah kembali",
+      description: "Tidak ada ompreng tersisa.",
+      action: { to: "/siswa/riwayat", label: "Lihat riwayat" },
+      tone: "emerald",
+      retryClass: false,
+    };
+  })();
 
   return (
-    <div className="space-y-7">
-      <header>
-        <h1 className="page-title">Halo, {session?.user.name ?? "Siswa"}</h1>
-        <p className="page-subtitle">
-          {classInfo ? `Kelas ${classInfo.name}` : "Lihat menu dan status ompreng kelas hari ini."}
-        </p>
-      </header>
+    <PullToRefresh onRefresh={handlePullRefresh} refreshing={refreshing}>
+      <div className="space-y-6">
+        <PageHeader
+          title={`Halo, ${session?.user.name ?? "Siswa"}`}
+          description={classInfo ? `${classInfo.name} · ${formatDateLong(jakartaToday())}` : formatDateLong(jakartaToday())}
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              onClick={() => void handleReload()}
+              disabled={reloading}
+              aria-label="Muat ulang data"
+              title="Muat ulang data"
+              className="hidden lg:inline-flex"
+            >
+              <RefreshCw className={cn("size-4", reloading && "animate-spin")} />
+            </Button>
+          }
+        />
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <QuickLink to="/siswa/scan" icon="scan" title="Scan QR" detail="Ambil atau kembalikan ompreng" />
-        <QuickLink to="/siswa/riwayat" icon="history" title="Riwayat request" detail="Lihat status pengajuan" />
-      </section>
-
-      {pendingState.status === "error" ? (
-        <Alert>{pendingState.message ?? "Request menunggu gagal dimuat."}</Alert>
-      ) : pendingState.status === "ready" && pendingState.count > 0 ? (
-        <Link
-          to="/siswa/riwayat"
-          className="group flex items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50 p-4 transition hover:border-amber-200"
-        >
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-100 text-sm font-bold text-amber-800">
-            {pendingState.count}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-amber-900">{pendingState.count} request menunggu persetujuan</span>
-            <span className="mt-0.5 block text-xs text-amber-800">Request Anda menunggu staff pembuat QR. Buka riwayat.</span>
-          </span>
-          <span className="text-amber-700 transition group-hover:translate-x-0.5" aria-hidden="true">→</span>
-        </Link>
-      ) : null}
-
-      <section>
-        <h2 className="section-title">Menu hari ini</h2>
-
-        <div className="mt-3">
-          {menuState.status === "loading" ? (
-            <div className="card grid place-items-center gap-2 p-10 text-sm text-muted">
-              <Spinner className="size-6 text-brand-500" />
-              Memuat menu…
-            </div>
-          ) : menuState.status === "error" ? (
-            <div className="card space-y-3 p-5">
-              <Alert>{menuState.message ?? "Menu gagal dimuat."}</Alert>
-              <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-            </div>
-          ) : menuState.menu ? (
-            <MenuCard menu={menuState.menu} />
-          ) : (
-            <div className="rounded-3xl border border-dashed border-brand-200 bg-white/70 p-8 text-center text-sm text-muted">
-              Menu hari ini belum tersedia. Coba lagi nanti.
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="section-title">Status kelas</h2>
-          {distribution ? <StatusBadge status={distribution.status} /> : null}
-        </div>
-
-        <div className="card mt-3 p-5 sm:p-6">
-          {classState.status === "loading" ? (
-            <div className="flex items-center gap-2 text-sm text-muted">
-              <Spinner className="size-4" />
-              Memuat status kelas…
-            </div>
-          ) : classState.status === "error" ? (
-            <div className="space-y-3">
-              <Alert>{classState.message ?? "Status kelas gagal dimuat."}</Alert>
-              <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-            </div>
-          ) : classInfo ? (
-            distribution ? (
-              <>
-                <p className="text-xs text-muted">
-                  {classInfo.name} · kapasitas {classInfo.studentCapacity} porsi
-                </p>
-                <div className="mt-4 space-y-3">
-                  <Progress label="Diambil" value={distribution.totalPickedUp} max={classInfo.studentCapacity} />
-                  <Progress label="Dikembalikan" value={distribution.totalReturned} max={distribution.totalPickedUp} />
-                </div>
-                <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-2xl bg-cream p-2.5">
-                    <dt className="text-xs text-muted">Diambil</dt>
-                    <dd className="text-lg font-bold text-ink">{distribution.totalPickedUp}</dd>
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <div className="space-y-4">
+            {classState.status === "loading" ? (
+              <Card className="gap-0 py-0">
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex gap-2">
+                    <Skeleton className="h-6 w-28 rounded-full" />
+                    <Skeleton className="h-6 w-36 rounded-full" />
                   </div>
-                  <div className="rounded-2xl bg-cream p-2.5">
-                    <dt className="text-xs text-muted">Kembali</dt>
-                    <dd className="text-lg font-bold text-ink">{distribution.totalReturned}</dd>
-                  </div>
-                  <div className="rounded-2xl bg-cream p-2.5">
-                    <dt className="text-xs text-muted">Di kelas</dt>
-                    <dd className={`text-lg font-bold ${remaining > 0 ? "text-amber-700" : "text-ink"}`}>{remaining}</dd>
-                  </div>
-                </dl>
-              </>
+                  <Skeleton className="h-5 w-52" />
+                  <Skeleton className="h-4 w-full max-w-xs" />
+                  <Skeleton className="h-9 w-40" />
+                </CardContent>
+              </Card>
             ) : (
-              <p className="text-sm text-muted">
-                Kelas {classInfo.name} belum mengambil ompreng hari ini.
-              </p>
-            )
-          ) : null}
+              <HeroCard
+                hero={hero}
+                menu={menu}
+                menuStatus={menuState.status}
+                onRetryClass={() => void loadClass()}
+              />
+            )}
 
-          <p className="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-muted">
-            Status ini untuk seluruh kelas, bukan porsi pribadi.
-          </p>
+            <Link to="/siswa/menu" className="block">
+              <Card className="gap-0 py-0">
+                <CardHeader className="flex! flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <CardTitle className="text-base">Menu hari ini</CardTitle>
+                  {menu ? <SafeUntilCountdown safeUntil={menu.safeUntil} /> : null}
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                  {menuState.status === "loading" ? (
+                    <div className="space-y-3">
+                      <Skeleton className="h-24 w-full rounded-lg" />
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-4 w-1/2" />
+                    </div>
+                  ) : menuState.status === "error" ? (
+                    <ErrorState
+                      message={menuState.message ?? "Menu gagal dimuat."}
+                      onRetry={() => void loadMenu()}
+                    />
+                  ) : menu ? (
+                    <MenuCard menu={menu} compact />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Menu belum tersedia.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </Link>
+          </div>
+
+          <div className="space-y-4">
+            <Card className="gap-0 py-0">
+              <CardHeader className="flex! items-center justify-between px-4 py-3">
+                <CardTitle className="text-base">Status kelas</CardTitle>
+                {distribution ? <StatusBadge status={distribution.status} /> : null}
+              </CardHeader>
+              <CardContent className="space-y-3 px-4 pb-4">
+                {classState.status === "loading" ? (
+                  <div className="space-y-3">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-2.5 w-full" />
+                    <Skeleton className="h-2.5 w-full" />
+                  </div>
+                ) : classState.status === "error" ? (
+                  <ErrorState
+                    message={classState.message ?? "Status kelas gagal dimuat."}
+                    onRetry={() => void loadClass()}
+                  />
+                ) : !classInfo ? (
+                  <AppAlert>Akun belum terhubung ke kelas. Hubungi Staff Sekolah.</AppAlert>
+                ) : distribution ? (
+                  <>
+                    <p className="text-xs text-muted-foreground">
+                      {classInfo.name} · kapasitas {classInfo.studentCapacity} porsi
+                    </p>
+                    <ProgressBlock
+                      label="Diambil"
+                      value={pickedUp}
+                      max={classInfo.studentCapacity}
+                      hint={remainingQuota > 0 ? `Sisa jatah kelas ${remainingQuota} porsi` : "Jatah kelas terpenuhi"}
+                    />
+                    <ProgressBlock
+                      label="Dikembalikan"
+                      value={returned}
+                      max={pickedUp}
+                      hint={outstanding > 0 ? `${outstanding} ompreng belum kembali` : "Semua ompreng sudah kembali"}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      Kelas {classInfo.name} belum mengambil ompreng hari ini.
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Kapasitas {classInfo.studentCapacity} porsi.
+                    </p>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="gap-0 py-0">
+              <CardHeader className="flex! items-center justify-between px-4 py-3">
+                <CardTitle className="text-base">Aktivitas kelas hari ini</CardTitle>
+              </CardHeader>
+
+              {activityState.status === "loading" ? (
+                <div className="space-y-3 px-4 pb-4">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : activityState.status === "error" ? (
+                <div className="px-4 pb-4">
+                  <ErrorState
+                    message={activityState.message ?? "Aktivitas gagal dimuat."}
+                    onRetry={() => void loadActivities()}
+                  />
+                </div>
+              ) : activityState.requests.length === 0 ? (
+                <p className="px-4 pb-4 text-sm text-muted-foreground">
+                  Belum ada aktivitas.
+                </p>
+              ) : (
+                <ul className="divide-y border-t">
+                  {activityState.requests.map((request) => {
+                    const isPickup = request.type === "PICKUP";
+                    const ActivityIcon = isPickup ? Package : RotateCcw;
+                    return (
+                      <li
+                        key={request.id}
+                        className={cn(
+                          "flex items-start gap-3 px-4 py-3",
+                          request.status === "PENDING" && "bg-amber-50/60",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full",
+                            isPickup ? "bg-primary/10 text-primary" : "bg-sky-50 text-sky-700",
+                          )}
+                        >
+                          <ActivityIcon className="size-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="truncate text-sm font-medium">
+                              {REQUEST_TYPE_LABELS[request.type]} · {request.quantity} porsi
+                            </p>
+                            <RequestStatusBadge status={request.status} />
+                          </div>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {request.requester.name} · {formatDateTime(request.createdAt)}
+                          </p>
+                          {request.rejectionReason ? (
+                            <p className="text-xs text-destructive">Alasan: {request.rejectionReason}</p>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+          </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </PullToRefresh>
   );
 }

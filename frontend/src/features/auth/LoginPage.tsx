@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { AuthLayout } from "../../components/AuthLayout";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { Field, inputClass } from "../../components/ui/Field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ApiError, errorMessage } from "../../lib/http";
 import { useAuth } from "./auth-context";
 import { roleHome } from "./role-home";
@@ -14,14 +15,12 @@ export function LoginPage() {
   const location = useLocation();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
 
-    setError(null);
     setSubmitting(true);
     try {
       const session = await login(identifier.trim(), password);
@@ -31,7 +30,7 @@ export function LoginPage() {
         : roleHome(session.user.role);
       navigate(target, { replace: true });
     } catch (caught) {
-      setError(caught instanceof ApiError && caught.status === 401
+      toast.error(caught instanceof ApiError && caught.status === 401
         ? "Username/email atau password salah."
         : errorMessage(caught));
     } finally {
@@ -41,15 +40,14 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      title="Masuk"
-      description="Gunakan username atau email yang terdaftar."
-      footer={<>Belum punya akun? <Link to="/register" className="font-semibold text-brand-600 hover:text-brand-700">Daftar sebagai siswa</Link></>}
+      title="Selamat Datang di Omprengin"
+      description="Masuk ke akunmu untuk lanjut."
+      footer={<>Belum punya akun? <Link to="/register" className="font-medium text-primary underline underline-offset-4">Daftar sebagai siswa</Link></>}
     >
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-        {error ? <Alert>{error}</Alert> : null}
-
-        <Field label="Username atau email" htmlFor="identifier">
-          <input
+        <div className="space-y-2">
+          <Label htmlFor="identifier">Username atau email</Label>
+          <Input
             id="identifier"
             name="identifier"
             type="text"
@@ -57,26 +55,25 @@ export function LoginPage() {
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            className={inputClass}
             value={identifier}
             onChange={(event) => setIdentifier(event.target.value)}
-            placeholder="mis. kelas-10-rpl"
+            placeholder="Masukkan username atau email"
           />
-        </Field>
+        </div>
 
-        <Field label="Password" htmlFor="password">
-          <input
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <Input
             id="password"
             name="password"
             type="password"
             required
             autoComplete="current-password"
-            className={inputClass}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Password"
+            placeholder="Masukkan password"
           />
-        </Field>
+        </div>
 
         <Button type="submit" className="w-full" loading={submitting}>
           {submitting ? "Memeriksa…" : "Masuk"}

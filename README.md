@@ -18,7 +18,7 @@ Setiap fitur backend punya folder sendiri di `backend/src/modules/`. Fitur denga
 | Peran | Kemampuan |
 | --- | --- |
 | Admin Dapur | Mengisi menu harian beserta foto, gizi, batas jam aman, total MBG, dan status logistik. Melihat rekap distribusi (read-only). Tidak bisa meminta atau menerima MBG. |
-| Staff Sekolah | Mengelola kelas dan siswa (tanpa hapus), membuat QR sendiri, memindai untuk siswa/staff lain, menyetujui request untuk QR miliknya, melihat rekap, dan menutup hari. |
+| Staff Sekolah | Mengelola kelas dan siswa (tanpa hapus), membuat QR sendiri, memindai untuk siswa/staff lain, menyetujui request untuk QR miliknya, dan melihat rekap. |
 | Siswa | Memindai QR Staff untuk mengajukan pengambilan/pengembalian, melihat status distribusi kelas dan riwayat request, serta mengubah email sendiri. |
 
 Semua endpoint selain health, registrasi siswa, login, daftar kelas, dan menu hari ini memerlukan JWT.
@@ -36,7 +36,6 @@ Registrasi publik hanya untuk **Siswa**, wajib memilih `class_id` yang sudah ada
 3. Siswa memindai QR dan mengirim request jumlah ompreng. Staff juga bisa memindai untuk siswa atau staff lain.
 4. Request masuk ke antrean **staff pembuat QR**. Hanya staff itu yang boleh menyetujui atau menolak.
 5. Setelah makan, staff membuat **QR Pengembalian** dan alurnya sama.
-6. Staff menutup hari. Distribusi yang ompreng-nya belum kembali semua ditandai **Selisih**.
 
 Aturan penting:
 

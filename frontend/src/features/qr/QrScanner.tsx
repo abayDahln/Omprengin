@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 
 function cameraError(error: unknown): string {
   if (!window.isSecureContext) {
-    return "Kamera hanya bisa dipakai lewat HTTPS atau localhost. Masukkan token manual.";
+    return "Kamera tidak tersedia. Masukkan token manual.";
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    return "Browser ini tidak mendukung akses kamera. Masukkan token manual.";
+    return "Kamera tidak didukung. Masukkan token manual.";
   }
   if (error instanceof DOMException) {
     if (error.name === "NotAllowedError" || error.name === "SecurityError") {
-      return "Akses kamera ditolak. Izinkan kamera di pengaturan browser, atau masukkan token manual.";
+      return "Akses kamera ditolak. Izinkan kamera atau masukkan token manual.";
     }
     if (error.name === "NotFoundError" || error.name === "OverconstrainedError") {
-      return "Kamera tidak ditemukan di perangkat ini. Masukkan token manual.";
+      return "Kamera tidak ditemukan. Masukkan token manual.";
     }
     if (error.name === "NotReadableError") {
-      return "Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu atau masukkan token manual.";
+      return "Kamera sedang dipakai aplikasi lain. Masukkan token manual.";
     }
   }
   return "Kamera tidak bisa dibuka. Masukkan token manual.";
@@ -31,15 +31,14 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => void }) {
   const mountedRef = useRef(true);
   const [starting, setStarting] = useState(false);
   const [active, setActive] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   async function start() {
     if (!videoRef.current || active || starting) return;
+    if (!window.confirm("Buka kamera untuk memindai QR?")) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setError(cameraError(null));
+      toast.error(cameraError(null));
       return;
     }
-    setError(null);
     setStarting(true);
     handledRef.current = false;
     try {
@@ -65,7 +64,7 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => void }) {
       controlsRef.current = controls;
       setActive(true);
     } catch (caught) {
-      if (mountedRef.current) setError(cameraError(caught));
+      if (mountedRef.current) toast.error(cameraError(caught));
     } finally {
       if (mountedRef.current) setStarting(false);
     }
@@ -88,7 +87,7 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => void }) {
 
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-2xl bg-ink ring-1 ring-line">
+      <div className="relative overflow-hidden rounded-lg border bg-foreground">
         <video
           ref={videoRef}
           className="aspect-square w-full object-cover"
@@ -100,30 +99,29 @@ export function QrScanner({ onDecode }: { onDecode: (text: string) => void }) {
         {active ? (
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
             <div className="relative size-3/5">
-              <span className="absolute inset-x-0 top-0 h-0.5 rounded-full bg-brand-400/80" />
-              <span className="absolute left-0 top-0 size-6 rounded-tl-lg border-l-4 border-t-4 border-brand-400" />
-              <span className="absolute right-0 top-0 size-6 rounded-tr-lg border-r-4 border-t-4 border-brand-400" />
-              <span className="absolute bottom-0 left-0 size-6 rounded-bl-lg border-b-4 border-l-4 border-brand-400" />
-              <span className="absolute bottom-0 right-0 size-6 rounded-br-lg border-b-4 border-r-4 border-brand-400" />
+              <span className="qr-scanline absolute inset-x-0 h-0.5 rounded-full bg-primary-foreground shadow-[0_0_10px_rgba(255,255,255,0.9)]" />
+              <span className="absolute left-0 top-0 size-6 rounded-tl-lg border-l-4 border-t-4 border-primary-foreground" />
+              <span className="absolute right-0 top-0 size-6 rounded-tr-lg border-r-4 border-t-4 border-primary-foreground" />
+              <span className="absolute bottom-0 left-0 size-6 rounded-bl-lg border-b-4 border-l-4 border-primary-foreground" />
+              <span className="absolute bottom-0 right-0 size-6 rounded-br-lg border-b-4 border-r-4 border-primary-foreground" />
             </div>
           </div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center px-6 text-center text-xs text-brand-200">
-            Kamera nonaktif. Nyalakan kamera untuk memindai QR.
+          <div className="absolute inset-0 grid place-items-center px-6 text-center text-xs text-primary-foreground/70">
+            Kamera nonaktif.
           </div>
         )}
       </div>
 
-      {error ? <Alert>{error}</Alert> : null}
-
       {active ? (
-        <Button type="button" variant="secondary" onClick={stop} className="w-full">Matikan kamera</Button>
+        <div className="flex justify-center">
+          <Button type="button" variant="outline" onClick={stop} className="w-full max-w-56">Matikan kamera</Button>
+        </div>
       ) : (
-        <Button type="button" onClick={() => void start()} loading={starting} className="w-full">Nyalakan kamera</Button>
+        <div className="flex justify-center">
+          <Button type="button" onClick={() => void start()} loading={starting} className="w-full max-w-56">Nyalakan kamera</Button>
+        </div>
       )}
-      <p className="text-xs leading-relaxed text-muted">
-        Arahkan kamera ke QR staff. Kamera memerlukan HTTPS atau localhost; token manual selalu tersedia.
-      </p>
     </div>
   );
 }

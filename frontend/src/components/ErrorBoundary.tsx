@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { clearSession } from "../lib/auth-storage";
-import { Button } from "./ui/Button";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   children: ReactNode;
@@ -39,18 +39,13 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
 
     return (
-      <main className="grid min-h-dvh place-items-center bg-cream px-4">
-        <div className="card w-full max-w-md p-6 text-center">
-          <h1 className="text-2xl font-bold text-ink">Terjadi kesalahan</h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Halaman gagal dimuat. Muat ulang aplikasi; jika masih gagal, keluar lalu masuk kembali.
-          </p>
-          <pre className="mt-3 overflow-x-auto rounded-2xl bg-cream p-3 text-left text-xs text-muted">
-            {this.state.error.message}
-          </pre>
+      <main className="grid min-h-dvh place-items-center bg-background px-4">
+        <div className="w-full max-w-md text-center">
+          <h1 className="text-2xl font-semibold tracking-tight">Terjadi kesalahan</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Halaman gagal dimuat.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Button type="button" onClick={this.reload}>Muat ulang</Button>
-            <Button type="button" variant="secondary" onClick={this.logout}>Keluar</Button>
+            <Button type="button" variant="outline" onClick={this.logout}>Keluar</Button>
           </div>
         </div>
       </main>

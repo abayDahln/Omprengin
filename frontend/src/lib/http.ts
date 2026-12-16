@@ -38,6 +38,22 @@ interface ApiErrorBody {
 }
 
 /**
+ * A 5xx (especially 502/503/504 from a proxy) says nothing useful to a user and is
+ * almost always temporary. Keep one calm message instead of leaking the status code.
+ */
+const SERVER_UNAVAILABLE_MESSAGE = "Layanan sedang tidak tersedia. Coba lagi nanti.";
+
+/** Fallback wording for statuses whose response carried no message the user can act on. */
+function statusMessage(status: number): string {
+  if (status >= 500) return SERVER_UNAVAILABLE_MESSAGE;
+  if (status === 403) return "Anda tidak memiliki izin.";
+  if (status === 404) return "Data yang diminta tidak ditemukan.";
+  if (status === 408) return "Koneksi bermasalah. Coba lagi.";
+  if (status === 429) return "Terlalu banyak percobaan. Coba lagi nanti.";
+  return "Permintaan tidak dapat diproses. Coba lagi.";
+}
+
+/**
  * Combines the caller's signal with a deadline. Without this, a request on a stalled
  * connection would hang forever and the UI would stay in its loading state.
  */
@@ -105,8 +121,14 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
         clearSession();
         window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
       }
+      // A gateway/crash page often answers with HTML or a stack trace. Never show that
+      // (or the bare status code) to the user; log it in dev so it stays debuggable.
+      if (response.status >= 500) {
+        if (import.meta.env.DEV) console.error(`API ${method} ${path} -> ${response.status}`, text);
+        throw new ApiError(SERVER_UNAVAILABLE_MESSAGE, response.status, errorBody.details);
+      }
       throw new ApiError(
-        errorBody.error ?? `Permintaan gagal (HTTP ${response.status}).`,
+        errorBody.error ?? statusMessage(response.status),
         response.status,
         errorBody.details,
       );
@@ -128,14 +150,15 @@ export function assetUrl(path: string | null | undefined): string | null {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return "Terlalu banyak percobaan. Coba lagi beberapa saat lagi.";
+    if (error.status >= 500) return SERVER_UNAVAILABLE_MESSAGE;
+    if (error.status === 429) return "Terlalu banyak percobaan. Coba lagi nanti.";
     const detail = error.details?.[0]?.message;
     return detail ? `${error.message} ${detail}` : error.message;
   }
   if (error instanceof DOMException && error.name === "AbortError") return "Permintaan dibatalkan.";
   if (error instanceof DOMException && error.name === "TimeoutError") {
-    return "Koneksi terlalu lama. Periksa jaringan lalu coba lagi.";
+    return "Koneksi bermasalah. Coba lagi.";
   }
-  if (error instanceof TypeError) return "Tidak dapat terhubung ke server. Periksa koneksi Anda.";
+  if (error instanceof TypeError) return "Tidak dapat terhubung. Periksa koneksi.";
   return "Terjadi kesalahan yang tidak terduga.";
 }

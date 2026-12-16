@@ -1,13 +1,21 @@
 import { Router } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { requireAuth } from "../../middleware/auth.js";
 import { loginIpLimiter, loginLimiter, registerLimiter } from "../../middleware/rate-limit.js";
-import { asyncRoute } from "../../utils/errors.js";
+import { AppError, asyncRoute } from "../../utils/errors.js";
 import { emailField, nullableEmailField, usernameField } from "../../utils/identity.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../utils/password.js";
-import { changePassword, getProfile, loginUser, logoutUser, registerStudent, updateProfile } from "./auth.service.js";
+import { changePassword, deleteAvatar, getProfile, loginUser, logoutUser, registerStudent, updateAvatar, updateProfile } from "./auth.service.js";
 
 const router = Router();
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AVATAR_BYTES, files: 1, fields: 0 },
+  fileFilter: (_req, file, cb) => cb(null, ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)),
+}).single("image");
 
 // Login and registration responses contain a bearer token.
 router.use((_req, res, next) => {
@@ -44,10 +52,12 @@ const changePasswordSchema = z.object({
 });
 
 const updateProfileSchema = z.object({
+  name: z.string().trim().min(2).max(160).optional(),
+  username: usernameField.optional(),
   email: nullableEmailField,
 }).refine(
-  (value) => value.email !== undefined,
-  "Send an email to add, change, or remove.",
+  (value) => value.name !== undefined || value.username !== undefined || value.email !== undefined,
+  "Send a name, username, or email to update.",
 );
 
 router.post("/register", registerLimiter, asyncRoute(async (req, res) => {
@@ -68,6 +78,15 @@ router.get("/me", requireAuth, asyncRoute(async (req, res) => {
 
 router.patch("/me", requireAuth, asyncRoute(async (req, res) => {
   res.json(await updateProfile(req.user.id, updateProfileSchema.parse(req.body)));
+}));
+
+router.post("/me/avatar", requireAuth, avatarUpload, asyncRoute(async (req, res) => {
+  if (!req.file) throw new AppError(400, "Send a JPEG, PNG, or WebP file in the \"image\" form field.");
+  res.json(await updateAvatar(req.user.id, req.file.buffer));
+}));
+
+router.delete("/me/avatar", requireAuth, asyncRoute(async (req, res) => {
+  res.json(await deleteAvatar(req.user.id));
 }));
 
 router.post("/change-password", requireAuth, asyncRoute(async (req, res) => {

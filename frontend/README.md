@@ -3,12 +3,12 @@
 Mobile-first web app for recording MBG meal-container (*ompreng*) pickup and return at one school served by one kitchen. Three roles share the same API:
 
 - **Admin Dapur** — daily menu, nutrition, photo, production total, logistics status, read-only recap.
-- **Staff Sekolah** — classes and students, own QR sessions, scanning for students/other staff, request review, recap, close day.
+- **Staff Sekolah** — classes and students, own QR sessions, scanning for students/other staff, request review, and recap.
 - **Siswa** — today's menu, class distribution status, scan a staff QR to request pickup/return, request history.
 
 ## Stack
 
-Vite 8, React 19, TypeScript (strict), Tailwind CSS v4, React Router 7, `qrcode` (rendering), `@zxing/browser` (camera scanning). No state-management library: data lives in feature hooks backed by a single fetch wrapper.
+Vite 8, React 19, TypeScript (strict), Tailwind CSS v4, React Router 7, [shadcn/ui](https://ui.shadcn.com) components (Radix primitives + `class-variance-authority`, `lucide-react`, `tw-animate-css`), Inter font (`@fontsource-variable/inter`), `qrcode` (rendering), `@zxing/browser` (camera scanning). No state-management library: data lives in feature hooks backed by a single fetch wrapper. `components.json` tracks shadcn configuration; shared UI primitives live in `src/components/ui/`.
 
 ## Run
 
@@ -31,7 +31,7 @@ Demo accounts from `npm run db:seed` (password `Omprengin123!`): `admin`, `staff
 ```
 src/
   app/            router, 404
-  components/     RoleShell, AuthLayout, QuickLink, Icon, ui/{Button,Field,Alert,Spinner}
+  components/     RoleShell, AuthLayout, QuickLink, Icon, PageHeader, FormField, feedback, ui/ (shadcn)
   features/
     auth/         AuthProvider, guards, role redirects, login/register
     profile/      email add/change/remove
@@ -66,7 +66,7 @@ src/
 | 1 | Scaffold, layout, API client, auth guard, login/register | done |
 | 2 | Profile email, role shell, navigation, role redirect | done |
 | 3 | Admin Dapur menu CRUD (upsert per date), image upload, recap | done |
-| 4 | Staff Sekolah classes/students, QR generate/display, scan, requests, recap/close-day | done |
+| 4 | Staff Sekolah classes/students, QR generate/display, scan, requests, recap | done |
 | 5 | Siswa dashboard, scan/request, history, profile | done |
 | 6 | Polish: error boundary/offline banner, PWA manifest + service worker, per-role E2E, route-level code splitting | done |
 

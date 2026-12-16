@@ -29,6 +29,26 @@ export async function getTodayMenu() {
   return serializeMenu(menu);
 }
 
+/** Menu history for the admin list, newest first. An empty range means every menu. */
+export async function listMenus({ from, to, limit }) {
+  const where = from || to
+    ? {
+        date: {
+          ...(from ? { gte: parseDateOnly(from) } : {}),
+          ...(to ? { lte: parseDateOnly(to) } : {}),
+        },
+      }
+    : {};
+
+  const menus = await prisma.dailyMenu.findMany({
+    where,
+    orderBy: { date: "desc" },
+    take: limit,
+    select: MENU_FIELDS,
+  });
+  return menus.map(serializeMenu);
+}
+
 /**
  * Creates or updates the menu for a date. Omitting image_url keeps the current image
  * (e.g. one uploaded via POST /:id/image); null removes it; a URL replaces it.

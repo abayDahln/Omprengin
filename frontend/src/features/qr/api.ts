@@ -1,10 +1,10 @@
 import { apiFetch } from "../../lib/http";
-import type { QrSessionInfo, RequestType } from "../../lib/types";
+import type { QrSessionInfo } from "../../lib/types";
 
-export async function generateQr(type: RequestType): Promise<QrSessionInfo> {
+export async function generateQr(): Promise<QrSessionInfo> {
   const { session } = await apiFetch<{ session: QrSessionInfo }>("/qr/generate", {
     method: "POST",
-    body: { type },
+    body: {},
   });
   return session;
 }

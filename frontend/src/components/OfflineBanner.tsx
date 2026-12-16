@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { WifiOff } from "lucide-react";
+import { AppAlert } from "./feedback";
 
 /** Thin bar shown while the browser is offline; API calls will fail until it returns. */
 export function OfflineBanner() {
@@ -18,8 +20,13 @@ export function OfflineBanner() {
   if (!offline) return null;
 
   return (
-    <div role="status" className="mb-4 rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
-      Anda sedang offline. Perubahan tidak bisa dikirim sampai koneksi kembali.
+    <div className="mb-4">
+      <AppAlert tone="info">
+        <span className="inline-flex items-center gap-2">
+          <WifiOff className="size-4" />
+          Anda sedang offline.
+        </span>
+      </AppAlert>
     </div>
   );
 }

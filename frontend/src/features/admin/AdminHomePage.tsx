@@ -1,16 +1,27 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "../../components/Icon";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { Spinner } from "../../components/ui/Spinner";
-import { jakartaToday } from "../../lib/dates";
+import { Utensils } from "lucide-react";
+import { PageHeader } from "../../components/PageHeader";
+import { ProgressBlock } from "../../components/ProgressBlock";
+import { ErrorState, LoadingState } from "../../components/feedback";
+import { SafeUntilCountdown } from "../../components/SafeUntilCountdown";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { formatDateLong, jakartaToday } from "../../lib/dates";
 import { errorMessage } from "../../lib/http";
-import { formatNumber } from "../../lib/format";
 import type { Menu, Recap } from "../../lib/types";
 import { fetchRecap } from "../distributions/api";
 import { SummaryStats } from "../distributions/SummaryStats";
 import { fetchMenu } from "../menu/api";
+import { LogisticsQuickAction } from "../menu/LogisticsQuickAction";
 import { MenuCard } from "../menu/MenuCard";
 
 type MenuState = { status: "loading" | "ready" | "error"; menu: Menu | null; message?: string };
@@ -52,100 +63,97 @@ export function AdminHomePage() {
 
   const menu = menuState.menu;
   const recap = recapState.recap;
-  const progress = menu && menu.totalProduced > 0
-    ? Math.min(100, Math.round(((recap?.summary.picked_up ?? 0) / menu.totalProduced) * 100))
-    : 0;
+
+  const menuCard = (
+    <Card className="gap-0 overflow-hidden py-0">
+      <CardHeader className="flex! flex-wrap items-center justify-between gap-2 border-b border-outline-variant/70 px-4 py-4 sm:px-5">
+        <CardTitle className="text-base">Menu hari ini</CardTitle>
+        {menu ? <SafeUntilCountdown safeUntil={menu.safeUntil} /> : null}
+      </CardHeader>
+      {menuState.status === "loading" ? (
+        <div className="px-4 py-6 sm:px-5">
+          <LoadingState label="Memuat menu…" />
+        </div>
+      ) : menuState.status === "error" ? (
+        <div className="px-4 py-5 sm:px-5">
+          <ErrorState message={menuState.message ?? "Menu gagal dimuat."} onRetry={retry} />
+        </div>
+      ) : menu ? (
+        <MenuCard menu={menu} showLogistics={false} embedded />
+      ) : (
+        <Empty className="px-4 py-8 sm:px-5">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Utensils /></EmptyMedia>
+            <EmptyTitle>Menu hari ini belum diisi</EmptyTitle>
+            <EmptyDescription>Menu belum dibuat.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild>
+              <Link to="/admin/menu/edit">Isi menu hari ini</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      )}
+    </Card>
+  );
 
   return (
-    <div className="space-y-7">
-      <header>
-        <h1 className="page-title">Dapur hari ini</h1>
-        <p className="page-subtitle">Menu yang tampil ke sekolah dan rekap distribusi hari ini.</p>
-      </header>
+    <div className="space-y-6">
+      <PageHeader title="Dapur hari ini" description={formatDateLong(jakartaToday())} />
 
-      <section>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="section-title">Menu hari ini</h2>
-          <Link to="/admin/menu" className="link-more">
-            {menu ? "Ubah menu" : "Isi menu"}
-            <span aria-hidden="true">→</span>
-          </Link>
-        </div>
+      {menuState.status === "ready" ? (
+        <LogisticsQuickAction
+          menu={menu}
+          onUpdated={(next) => setMenuState({ status: "ready", menu: next })}
+        />
+      ) : null}
 
-        <div className="mt-3">
-          {menuState.status === "loading" ? (
-            <div className="card grid place-items-center gap-2 p-10 text-sm text-muted">
-              <Spinner className="size-6 text-brand-500" />
-              Memuat menu…
-            </div>
-          ) : menuState.status === "error" ? (
-            <div className="card space-y-3 p-5">
-              <Alert>{menuState.message ?? "Menu gagal dimuat."}</Alert>
-              <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-            </div>
-          ) : menu ? (
-            <MenuCard menu={menu} />
-          ) : (
-            <div className="rounded-3xl border border-dashed border-brand-200 bg-white/70 p-8 text-center">
-              <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-600">
-                <Icon name="utensils" className="size-6" />
-              </span>
-              <p className="mt-4 text-sm font-semibold text-ink">Menu hari ini belum diisi</p>
-              <p className="mt-1 text-sm text-muted">Siswa belum bisa melihat menu sampai menu dibuat.</p>
-              <Link
-                to="/admin/menu"
-                className="mt-5 inline-flex h-11 items-center justify-center rounded-full bg-brand-500 px-5 text-sm font-semibold text-white shadow-float transition hover:bg-brand-600"
-              >
-                Isi menu hari ini
-              </Link>
-            </div>
-          )}
-        </div>
-      </section>
+      {menu ? <Link to="/admin/menu/edit" className="block">{menuCard}</Link> : menuCard}
 
-      <section>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="section-title">Rekap distribusi</h2>
-          <Link to="/admin/rekap" className="link-more">
-            Buka rekap
-            <span aria-hidden="true">→</span>
-          </Link>
-        </div>
-
-        <div className="card mt-3 p-5 sm:p-6">
+      <Card className="gap-0 py-0">
+        <CardHeader className="flex! items-center justify-between px-4 py-3">
+          <CardTitle className="text-base">Rekap distribusi hari ini</CardTitle>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/admin/rekap">Buka rekap</Link>
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4 px-4 pb-4">
           {recapState.status === "loading" ? (
-            <div className="flex items-center gap-2 text-sm text-muted">
-              <Spinner className="size-4" />
-              Memuat rekap…
-            </div>
+            <LoadingState label="Memuat rekap…" className="py-6" />
           ) : recapState.status === "error" ? (
-            <div className="space-y-3">
-              <Alert>{recapState.message ?? "Rekap gagal dimuat."}</Alert>
-              <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-            </div>
+            <ErrorState message={recapState.message ?? "Rekap gagal dimuat."} onRetry={retry} />
           ) : recap ? (
             <>
               <SummaryStats summary={recap.summary} />
 
               {menu ? (
-                <div className="mt-5">
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span>Terambil dari total produksi</span>
-                    <span className="font-semibold text-ink">
-                      {formatNumber(recap.summary.picked_up)} / {formatNumber(menu.totalProduced)} porsi
-                    </span>
-                  </div>
-                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-100">
-                    <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${progress}%` }} />
-                  </div>
+                <div className="space-y-3">
+                  <ProgressBlock
+                    label="Diambil"
+                    value={recap.summary.picked_up}
+                    max={menu.totalProduced}
+                    hint={
+                      menu.totalProduced - recap.summary.picked_up > 0
+                        ? `Sisa ${menu.totalProduced - recap.summary.picked_up} porsi`
+                        : "Semua porsi sudah diambil"
+                    }
+                  />
+                  <ProgressBlock
+                    label="Dikembalikan"
+                    value={recap.summary.returned}
+                    max={recap.summary.picked_up}
+                    hint={
+                      recap.summary.picked_up - recap.summary.returned > 0
+                        ? `${recap.summary.picked_up - recap.summary.returned} ompreng belum kembali`
+                        : "Semua ompreng sudah kembali"
+                    }
+                  />
                 </div>
               ) : null}
-
-              <p className="mt-4 text-xs leading-relaxed text-muted">Rekap mencakup makan staff dan distribusi kelas.</p>
             </>
           ) : null}
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
   );
 }

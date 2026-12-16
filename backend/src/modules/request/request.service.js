@@ -17,7 +17,7 @@ const REQUEST_INCLUDE = {
   class: { select: { id: true, name: true, studentCapacity: true } },
   scannedBy: { select: { id: true, name: true, username: true, email: true, role: true } },
   reviewedBy: { select: { id: true, name: true, username: true, email: true, role: true } },
-  qrSession: { select: { id: true, date: true, type: true, generatedBy: true, expiresAt: true } },
+  qrSession: { select: { id: true, date: true, generatedBy: true, expiresAt: true } },
   log: { select: { id: true, distributionId: true, actionType: true, quantity: true, recordedAt: true } },
 };
 
@@ -41,11 +41,14 @@ const DISTRIBUTION_INCLUDE = {
 
 async function validateSession(tx, rawToken) {
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-  const session = await tx.qrSession.findUnique({
-    where: { qrToken: tokenHash },
-    select: { id: true, date: true, type: true, generatedBy: true, expiresAt: true },
+  const session = await tx.qrSession.findFirst({
+    where: { qrToken: tokenHash, usedAt: null },
+    select: { id: true, date: true, generatedBy: true, expiresAt: true },
   });
-  if (!session) throw new AppError(401, "The QR session is invalid.");
+  if (!session) {
+    const used = await tx.qrSession.findFirst({ where: { qrToken: tokenHash }, select: { id: true } });
+    throw new AppError(401, used ? "This QR token has already been used." : "The QR session is invalid.");
+  }
   if (session.expiresAt <= new Date()) throw new AppError(401, "The QR session has expired.");
   return session;
 }
@@ -107,13 +110,12 @@ export function createRequest(user, input) {
     });
     if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
 
-    // A double tap, a retry, or a second tab must not create two pending requests for
-    // the same recipient and QR; approving both would count the portions twice.
-    const duplicate = await tx.distributionRequest.findFirst({
-      where: { qrSessionId: session.id, requesterId: requester.id, status: "PENDING" },
-      select: { id: true },
+    // Single-use guard: only one concurrent submission can claim this token.
+    const claimed = await tx.qrSession.updateMany({
+      where: { id: session.id, usedAt: null },
+      data: { usedAt: new Date() },
     });
-    if (duplicate) throw new AppError(409, "A request for this QR code is already waiting for approval.");
+    if (claimed.count === 0) throw new AppError(401, "This QR token has already been used.");
 
     let request;
     try {
@@ -123,13 +125,12 @@ export function createRequest(user, input) {
           requesterId: requester.id,
           classId,
           scannedById: user.id,
+          type: input.type,
           quantity: input.quantity,
         },
         include: REQUEST_INCLUDE,
       });
     } catch (error) {
-      // The partial unique index on pending rows is the real guard; two concurrent
-      // submissions both pass the check above, and only one insert wins.
       if (error.code === "P2002") {
         throw new AppError(409, "A request for this QR code is already waiting for approval.");
       }
@@ -142,12 +143,8 @@ export function createRequest(user, input) {
 function requestFilters(query) {
   return {
     ...(query.status ? { status: query.status } : {}),
-    ...(query.date || query.type ? {
-      qrSession: {
-        ...(query.date ? { date: query.date } : {}),
-        ...(query.type ? { type: query.type } : {}),
-      },
-    } : {}),
+    ...(query.type ? { type: query.type } : {}),
+    ...(query.date ? { qrSession: { date: query.date } } : {}),
   };
 }
 
@@ -155,10 +152,10 @@ export async function listStaffRequests(user, query) {
   const requests = await prisma.distributionRequest.findMany({
     where: {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.type ? { type: query.type } : {}),
       qrSession: {
         generatedBy: user.id,
         ...(query.date ? { date: query.date } : {}),
-        ...(query.type ? { type: query.type } : {}),
       },
     },
     orderBy: { createdAt: "desc" },
@@ -178,6 +175,18 @@ export async function listMyRequests(user, query) {
   return { requests };
 }
 
+/** Every request made by the signed-in student's class, so the home page can show class activity. */
+export async function listClassRequests(user, query) {
+  if (!user.classId) return { requests: [] };
+  const requests = await prisma.distributionRequest.findMany({
+    where: { ...requestFilters(query), classId: user.classId },
+    orderBy: { createdAt: "desc" },
+    take: query.limit,
+    include: REQUEST_INCLUDE,
+  });
+  return { requests };
+}
+
 async function lockPendingRequest(tx, id) {
   const [locked] = await tx.$queryRaw`SELECT id FROM distribution_requests WHERE id = ${id} FOR UPDATE`;
   if (!locked) throw new AppError(404, "Distribution request not found.");
@@ -185,7 +194,7 @@ async function lockPendingRequest(tx, id) {
   const request = await tx.distributionRequest.findUnique({
     where: { id },
     include: {
-      qrSession: { select: { id: true, date: true, type: true, generatedBy: true } },
+      qrSession: { select: { id: true, date: true, generatedBy: true } },
       requester: { select: { id: true, name: true, role: true, classId: true } },
       class: { select: { id: true, name: true, studentCapacity: true } },
     },
@@ -250,7 +259,7 @@ export function approveRequest(user, id) {
     }
 
     let distribution;
-    if (request.qrSession.type === "PICKUP") {
+    if (request.type === "PICKUP") {
       distribution = await upsertDistribution(tx, {
         classId,
         userId,

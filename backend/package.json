@@ -15,6 +15,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "node src/scripts/seed.js",
+    "db:seed:transactions": "node src/scripts/seed-transactions.js",
     "user:create": "node src/scripts/create-user.js"
   },
   "dependencies": {

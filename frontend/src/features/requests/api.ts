@@ -33,8 +33,17 @@ export async function listMyRequests(filters: RequestFilters, signal?: AbortSign
   return requests;
 }
 
+export async function listClassRequests(filters: RequestFilters, signal?: AbortSignal): Promise<DistributionRequest[]> {
+  const { requests } = await apiFetch<{ requests: DistributionRequest[] }>(
+    `/distribution-requests/class?${filterQuery(filters)}`,
+    { signal },
+  );
+  return requests;
+}
+
 export async function createRequest(input: {
   qr_token: string;
+  type: RequestType;
   quantity: number;
   requester_id?: number;
 }): Promise<DistributionRequest> {

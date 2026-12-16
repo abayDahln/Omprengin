@@ -1,12 +1,91 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+@custom-variant dark (&:is(.dark *));
 
-  --color-cream: #f3f7fb;
+@theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Material Design 3 roles */
+  --color-surface: var(--surface);
+  --color-surface-dim: var(--surface-dim);
+  --color-surface-bright: var(--surface-bright);
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+  --color-tertiary: var(--tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-inverse-on-surface: var(--inverse-on-surface);
+  --color-inverse-primary: var(--inverse-primary);
+
+  /* MD3 shape scale */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.75rem;
+  --radius-2xl: 2rem;
+  --radius-3xl: 2.5rem;
+  --radius-4xl: 3rem;
+
+  /* MD3 elevation levels */
+  --shadow-elevation-1: 0 1px 2px rgb(14 42 77 / 0.3), 0 1px 3px 1px rgb(14 42 77 / 0.15);
+  --shadow-elevation-2: 0 1px 2px rgb(14 42 77 / 0.3), 0 2px 6px 2px rgb(14 42 77 / 0.15);
+  --shadow-elevation-3: 0 1px 3px rgb(14 42 77 / 0.3), 0 4px 8px 3px rgb(14 42 77 / 0.15);
+  --shadow-elevation-4: 0 2px 3px rgb(14 42 77 / 0.3), 0 6px 10px 4px rgb(14 42 77 / 0.15);
+  --shadow-elevation-5: 0 4px 4px rgb(14 42 77 / 0.3), 0 8px 12px 6px rgb(14 42 77 / 0.15);
+
+  /* Omprengin brand palette kept for legacy utilities and status badges. */
+  --color-cream: #f4f7fb;
   --color-ink: #0e2a4d;
-  --color-muted: #5f7691;
   --color-line: #e2ebf6;
 
   --color-brand-50: #eff5fc;
@@ -20,27 +99,106 @@
   --color-brand-800: #032b66;
   --color-brand-900: #02204d;
 
-  --shadow-card: 0 22px 45px -32px rgba(3, 55, 127, 0.35);
   --shadow-float: 0 18px 30px -18px rgba(7, 84, 190, 0.45);
 }
 
-html {
-  -webkit-text-size-adjust: 100%;
-}
+:root {
+  --radius: 1rem;
 
-body {
-  background-color: var(--color-cream);
-  @apply font-sans text-ink antialiased;
+  /* MD3 surfaces and neutrals, tinted toward the Omprengin blue. */
+  --surface: #f3f7fb;
+  --surface-dim: #d9dee8;
+  --surface-bright: #f3f7fb;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f1f5fa;
+  --surface-container: #eaeff7;
+  --surface-container-high: #e3e9f2;
+  --surface-container-highest: #dce3ed;
+  --on-surface: #0e2a4d;
+  --on-surface-variant: #5f7691;
+  --outline: #737f92;
+  --outline-variant: #c3ccdb;
+  --inverse-surface: #2c313a;
+  --inverse-on-surface: #eef1f6;
+  --inverse-primary: #aec6ff;
+
+  /* MD3 primary roles from the Omprengin brand blue. */
+  --primary: #0754be;
+  --on-primary: #ffffff;
+  --primary-container: #d8e2ff;
+  --on-primary-container: #001a41;
+
+  --secondary-container: #dce4f5;
+  --on-secondary-container: #0e2a4d;
+
+  --tertiary: #006a6a;
+  --tertiary-container: #9cf1f0;
+  --on-tertiary-container: #002020;
+
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+
+  /* shadcn token names kept for existing utilities. */
+  --background: var(--surface);
+  --foreground: var(--on-surface);
+
+  --card: var(--surface-container-lowest);
+  --card-foreground: var(--on-surface);
+
+  --popover: var(--surface-container-lowest);
+  --popover-foreground: var(--on-surface);
+
+  --primary-foreground: var(--on-primary);
+
+  --secondary: var(--secondary-container);
+  --secondary-foreground: var(--on-secondary-container);
+
+  --muted: var(--surface-container);
+  --muted-foreground: var(--on-surface-variant);
+
+  --accent: var(--surface-container-high);
+  --accent-foreground: var(--on-surface);
+
+  --destructive: #ba1a1a;
+  --destructive-foreground: #ffffff;
+
+  --border: var(--outline-variant);
+  --input: var(--outline);
+  --ring: var(--primary);
+
+  --chart-1: #0754be;
+  --chart-2: #0ea5e9;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+  --chart-5: #8b5cf6;
+
+  --sidebar: var(--surface-container-low);
+  --sidebar-foreground: var(--on-surface);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--on-primary);
+  --sidebar-accent: var(--secondary-container);
+  --sidebar-accent-foreground: var(--on-secondary-container);
+  --sidebar-border: var(--outline-variant);
+  --sidebar-ring: var(--primary);
 }
 
 @layer base {
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-family: var(--font-display);
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    /* The home screen owns pull-to-refresh, so suppress the browser's native gesture. */
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
   }
 }
 
@@ -50,32 +208,74 @@ body {
 }
 
 @layer components {
-  .card {
-    @apply rounded-3xl border border-line bg-white shadow-card;
+  /* MD3 type scale helpers. */
+  .md-headline-small {
+    @apply text-2xl leading-8 font-normal tracking-tight text-foreground;
   }
 
-  .card-soft {
-    @apply rounded-2xl border border-brand-100 bg-brand-50;
+  .md-title-large {
+    @apply text-[22px] leading-7 font-normal text-foreground;
+  }
+
+  .md-title-medium {
+    @apply text-base leading-6 font-medium text-foreground;
+  }
+
+  .md-body-large {
+    @apply text-base leading-6 text-foreground;
+  }
+
+  .md-body-medium {
+    @apply text-sm leading-5 text-foreground;
+  }
+
+  .md-label-large {
+    @apply text-sm leading-5 font-medium text-foreground;
+  }
+
+  .md-label-medium {
+    @apply text-xs leading-4 font-medium text-foreground;
   }
 
   .page-title {
-    @apply text-[26px] font-display font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px];
+    @apply text-2xl leading-8 font-normal tracking-tight text-foreground;
   }
 
   .page-subtitle {
-    @apply mt-1.5 text-sm leading-relaxed text-muted;
+    @apply mt-1 text-sm leading-5 text-muted-foreground;
   }
 
   .section-title {
-    @apply text-base font-display font-semibold tracking-[-0.01em] text-ink;
+    @apply text-base leading-6 font-medium text-foreground;
   }
 
   .link-more {
-    @apply inline-flex items-center gap-1 rounded-full px-1 text-xs font-semibold text-brand-600 transition hover:text-brand-700;
+    @apply inline-flex items-center gap-1 text-sm font-medium text-primary transition-colors hover:text-primary/80;
   }
 }
 
 /* Keep the fixed mobile nav clear of the iOS home indicator. */
 .safe-bottom {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+}
+
+/* QR scanner: a line that travels up and down inside the finder frame. */
+@keyframes qr-scanline {
+  0%,
+  100% {
+    top: 0%;
+  }
+  50% {
+    top: calc(100% - 2px);
+  }
+}
+
+.qr-scanline {
+  animation: qr-scanline 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-scanline {
+    animation: none;
+  }
 }

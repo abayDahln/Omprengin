@@ -11,9 +11,11 @@ export interface User {
   name: string;
   username: string;
   email: string | null;
+  avatarUrl?: string | null;
   role: Role;
   classId: number | null;
   class?: ClassSummary | null;
+  createdAt?: string;
 }
 
 export interface Session {
@@ -119,7 +121,6 @@ export interface QrSessionInfo {
   id: number;
   generatedBy: number;
   date: string;
-  type: RequestType;
   expiresAt: string;
   /** Raw token, returned only when the session is generated. */
   token: string;
@@ -141,6 +142,7 @@ export interface DistributionRequest {
   requesterId: number;
   classId: number | null;
   scannedById: number;
+  type: RequestType;
   quantity: number;
   status: RequestStatus;
   reviewedById: number | null;
@@ -152,11 +154,6 @@ export interface DistributionRequest {
   class: ClassSummary | null;
   scannedBy: RequestPerson;
   reviewedBy: RequestPerson | null;
-  qrSession: { id: number; date: string; type: RequestType; generatedBy: number; expiresAt: string };
+  qrSession: { id: number; date: string; generatedBy: number; expiresAt: string };
   log: { id: number; distributionId: number; actionType: RequestType; quantity: number; recordedAt: string } | null;
-}
-
-export interface CloseDayResult {
-  date: string;
-  discrepancies_marked: number;
 }

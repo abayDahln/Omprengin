@@ -1,24 +1,30 @@
 import { formatNumber } from "../../lib/format";
 import type { RecapSummary } from "../../lib/types";
+import { cn } from "@/lib/utils";
 
+/** A single typographic metric group; only a real discrepancy uses the error role. */
 export function SummaryStats({ summary }: { summary: RecapSummary }) {
   const items = [
-    { label: "Distribusi", value: summary.count, tone: "border-brand-100 bg-brand-50 text-brand-700" },
-    { label: "Diambil", value: summary.picked_up, tone: "border-sky-100 bg-sky-50 text-sky-700" },
-    { label: "Kembali", value: summary.returned, tone: "border-emerald-100 bg-emerald-50 text-emerald-700" },
-    {
-      label: "Selisih",
-      value: summary.missing,
-      tone: summary.missing > 0 ? "border-red-100 bg-red-50 text-red-700" : "border-line bg-brand-50 text-ink",
-    },
+    { label: "Distribusi", value: summary.count, alert: false },
+    { label: "Diambil", value: summary.picked_up, alert: false },
+    { label: "Kembali", value: summary.returned, alert: false },
+    { label: "Selisih", value: summary.missing, alert: summary.missing > 0 },
   ];
 
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {items.map((item) => (
-        <div key={item.label} className={`rounded-2xl border p-3.5 ${item.tone}`}>
-          <dt className="text-xs font-semibold uppercase tracking-[0.08em] opacity-80">{item.label}</dt>
-          <dd className="mt-1 text-2xl font-bold tabular-nums">{formatNumber(item.value)}</dd>
+    <dl className="grid grid-cols-4">
+      {items.map((item, index) => (
+        <div
+          key={item.label}
+          className={cn(
+            "flex min-w-0 flex-col gap-1",
+            index > 0 && "border-l border-outline-variant pl-2 sm:pl-4",
+          )}
+        >
+          <dt className="truncate text-[11px] leading-4 font-medium text-muted-foreground sm:text-xs">{item.label}</dt>
+          <dd className={cn("text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl", item.alert ? "text-destructive" : "text-foreground")}>
+            {formatNumber(item.value)}
+          </dd>
         </div>
       ))}
     </dl>

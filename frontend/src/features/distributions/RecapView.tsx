@@ -1,12 +1,28 @@
 import { useEffect, useState } from "react";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { Field, inputClass } from "../../components/ui/Field";
-import { Spinner } from "../../components/ui/Spinner";
+import { PageHeader } from "../../components/PageHeader";
+import { FormField } from "../../components/FormField";
+import { ErrorState, LoadingState } from "../../components/feedback";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { jakartaToday } from "../../lib/dates";
 import { apiFetch, errorMessage } from "../../lib/http";
 import type { ClassSummary, Recap } from "../../lib/types";
-import { closeDay, fetchRecap } from "./api";
+import { fetchRecap } from "./api";
 import { StatusBadge } from "./StatusBadge";
 import { SummaryStats } from "./SummaryStats";
 
@@ -14,21 +30,16 @@ type RecapState = { status: "loading" | "ready" | "error"; recap: Recap | null; 
 
 interface RecapViewProps {
   title: string;
-  description: string;
-  canCloseDay?: boolean;
+  description?: string;
 }
 
-export function RecapView({ title, description, canCloseDay = false }: RecapViewProps) {
+export function RecapView({ title, description }: RecapViewProps) {
   const [date, setDate] = useState(() => jakartaToday());
   const [classId, setClassId] = useState("");
   const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [classesError, setClassesError] = useState<string | null>(null);
   const [recapState, setRecapState] = useState<RecapState>({ status: "loading", recap: null });
   const [reloadKey, setReloadKey] = useState(0);
-  const [closing, setClosing] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [closeError, setCloseError] = useState<string | null>(null);
-  const [closeNotice, setCloseNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,13 +69,10 @@ export function RecapView({ title, description, canCloseDay = false }: RecapView
     if (!next) return;
     setDate(next);
     setRecapState({ status: "loading", recap: null });
-    setConfirmClose(false);
-    setCloseError(null);
-    setCloseNotice(null);
   }
 
   function changeClass(next: string) {
-    setClassId(next);
+    setClassId(next === "all" ? "" : next);
     setRecapState({ status: "loading", recap: null });
   }
 
@@ -73,142 +81,139 @@ export function RecapView({ title, description, canCloseDay = false }: RecapView
     setReloadKey((key) => key + 1);
   }
 
-  async function handleCloseDay() {
-    setClosing(true);
-    setCloseError(null);
-    setCloseNotice(null);
-    try {
-      const result = await closeDay(date);
-      setCloseNotice(result.discrepancies_marked > 0
-        ? `${result.discrepancies_marked} distribusi ditandai selisih.`
-        : "Tidak ada distribusi yang perlu ditandai selisih.");
-      setConfirmClose(false);
-      setReloadKey((key) => key + 1);
-    } catch (caught) {
-      setCloseError(errorMessage(caught));
-    } finally {
-      setClosing(false);
-    }
-  }
-
   const recap = recapState.recap;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="page-title">{title}</h1>
-        <p className="page-subtitle">{description}</p>
-      </header>
+    <div className="space-y-4 sm:space-y-6">
+      <PageHeader title={title} description={description} />
 
-      <section className="card p-5 sm:p-6">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Tanggal" htmlFor="recap-date">
-            <input
+      <Card className="gap-0 py-0">
+        <CardContent className="grid grid-cols-2 gap-3 px-3 py-3 sm:gap-4 sm:px-5 sm:py-5">
+          <FormField label="Tanggal" htmlFor="recap-date">
+            <Input
               id="recap-date"
               type="date"
-              className={inputClass}
               value={date}
               onChange={(event) => changeDate(event.target.value)}
+              className="h-10 px-3 text-sm"
             />
-          </Field>
-          <Field label="Kelas" htmlFor="recap-class">
-            <select
-              id="recap-class"
-              className={inputClass}
-              value={classId}
-              onChange={(event) => changeClass(event.target.value)}
-              disabled={Boolean(classesError)}
-            >
-              <option value="">Semua kelas dan staff</option>
-              {classes.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        {classesError ? (
-          <p className="mt-2 text-xs text-amber-700">Daftar kelas gagal dimuat. Filter kelas dinonaktifkan.</p>
-        ) : null}
-      </section>
+          </FormField>
+          <FormField
+            label="Kelas"
+            htmlFor="recap-class"
+            error={classesError ? "Kelas gagal dimuat." : undefined}
+          >
+            <Select value={classId || "all"} onValueChange={changeClass} disabled={Boolean(classesError)}>
+              <SelectTrigger id="recap-class" size="sm" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua kelas & staff</SelectItem>
+                {classes.map((item) => (
+                  <SelectItem key={item.id} value={String(item.id)}>{item.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormField>
+        </CardContent>
+      </Card>
 
-      <section className="card p-5 sm:p-6">
-        {recapState.status === "loading" ? (
-          <div className="grid place-items-center gap-2 py-8 text-sm text-muted">
-            <Spinner className="size-6 text-brand-500" />
-            Memuat rekap…
-          </div>
-        ) : recapState.status === "error" ? (
-          <div className="space-y-3">
-            <Alert>{recapState.message ?? "Rekap gagal dimuat."}</Alert>
-            <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-          </div>
-        ) : recap ? (
-          <>
-            <SummaryStats summary={recap.summary} />
+      {recapState.status === "loading" ? (
+        <LoadingState label="Memuat rekap…" />
+      ) : recapState.status === "error" ? (
+        <ErrorState message={recapState.message ?? "Rekap gagal dimuat."} onRetry={retry} />
+      ) : recap ? (
+        <div className="space-y-4 sm:space-y-6">
+          <Card className="gap-0 py-0">
+            <CardContent className="px-3 py-3 sm:px-5 sm:py-4">
+              <SummaryStats summary={recap.summary} />
+            </CardContent>
+          </Card>
 
-            {canCloseDay ? (
-              <div className="mt-5 rounded-2xl border border-brand-100 bg-brand-50 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {confirmClose ? (
-                    <>
-                      <Button type="button" onClick={() => void handleCloseDay()} loading={closing}>
-                        Ya, tutup hari
-                      </Button>
-                      <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={closing}>
-                        Batal
-                      </Button>
-                    </>
-                  ) : (
-                    <Button type="button" variant="secondary" onClick={() => setConfirmClose(true)} disabled={closing}>
-                      Tutup hari
-                    </Button>
-                  )}
-                  <span className="text-xs leading-relaxed text-brand-800">
-                    Menandai distribusi yang ompreng-nya belum kembali semua sebagai selisih.
-                  </span>
-                </div>
-                {closeNotice ? <div className="mt-3"><Alert tone="success">{closeNotice}</Alert></div> : null}
-                {closeError ? <div className="mt-3"><Alert>{closeError}</Alert></div> : null}
-              </div>
-            ) : null}
-
-            <div className="mt-6 flex items-center justify-between gap-3">
-              <h2 className="section-title">Daftar distribusi</h2>
-              <span className="text-xs text-muted">{recap.distributions.length} baris</span>
-            </div>
-
+          <Card className="gap-0 overflow-hidden py-0">
+            <CardHeader className="flex! items-center justify-between px-4 py-3">
+              <CardTitle className="text-base">Daftar distribusi</CardTitle>
+              <span className="text-xs text-muted-foreground">{recap.distributions.length} distribusi</span>
+            </CardHeader>
             {recap.distributions.length === 0 ? (
-              <div className="mt-3 rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">
+              <CardContent className="border-t px-4 py-6 text-center text-sm text-muted-foreground">
                 Belum ada distribusi pada tanggal ini.
-              </div>
+              </CardContent>
             ) : (
-              <ul className="mt-3 space-y-2">
-                {recap.distributions.map((distribution) => {
-                  const name = distribution.class?.name ?? distribution.user?.name ?? "Tanpa nama";
-                  const kind = distribution.classId ? "Distribusi kelas" : "Makan staff";
-                  const missing = distribution.totalPickedUp - distribution.totalReturned;
-                  return (
-                    <li key={distribution.id} className="rounded-2xl border border-line bg-cream/50 p-3.5 transition hover:border-brand-200">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-ink">{name}</p>
-                          <p className="text-xs text-muted">{kind}</p>
+              <>
+                <div className="divide-y divide-outline-variant/70 border-t sm:hidden">
+                  {recap.distributions.map((distribution) => {
+                    const name = distribution.class?.name ?? distribution.user?.name ?? "Tanpa nama";
+                    const kind = distribution.classId ? "Kelas" : "Staff";
+                    const missing = distribution.totalPickedUp - distribution.totalReturned;
+                    return (
+                      <article key={distribution.id} className="space-y-3 px-4 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-medium">{name}</h3>
+                            <p className="text-xs text-muted-foreground">{kind}</p>
+                          </div>
+                          <StatusBadge status={distribution.status} />
                         </div>
-                        <StatusBadge status={distribution.status} />
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                        <span>{distribution.totalPickedUp} diambil</span>
-                        <span>{distribution.totalReturned} kembali</span>
-                        <span className={missing > 0 ? "font-semibold text-red-600" : ""}>{missing} selisih</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                        <dl className="grid grid-cols-3 gap-2">
+                          <div>
+                            <dt className="text-[11px] text-muted-foreground">Diambil</dt>
+                            <dd className="text-sm font-medium tabular-nums">{distribution.totalPickedUp}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] text-muted-foreground">Kembali</dt>
+                            <dd className="text-sm font-medium tabular-nums">{distribution.totalReturned}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-[11px] text-muted-foreground">Selisih</dt>
+                            <dd className={`text-sm tabular-nums ${missing > 0 ? "font-semibold text-destructive" : "font-medium"}`}>
+                              {missing}
+                            </dd>
+                          </div>
+                        </dl>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto border-t sm:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nama</TableHead>
+                      <TableHead>Jenis</TableHead>
+                      <TableHead className="text-right">Diambil</TableHead>
+                      <TableHead className="text-right">Kembali</TableHead>
+                      <TableHead className="text-right">Selisih</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recap.distributions.map((distribution) => {
+                      const name = distribution.class?.name ?? distribution.user?.name ?? "Tanpa nama";
+                      const kind = distribution.classId ? "Kelas" : "Staff";
+                      const missing = distribution.totalPickedUp - distribution.totalReturned;
+                      return (
+                        <TableRow key={distribution.id}>
+                          <TableCell className="font-medium">{name}</TableCell>
+                          <TableCell className="text-muted-foreground">{kind}</TableCell>
+                          <TableCell className="text-right tabular-nums">{distribution.totalPickedUp}</TableCell>
+                          <TableCell className="text-right tabular-nums">{distribution.totalReturned}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${missing > 0 ? "font-medium text-destructive" : ""}`}>
+                            {missing}
+                          </TableCell>
+                          <TableCell><StatusBadge status={distribution.status} /></TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                </div>
+              </>
             )}
-          </>
-        ) : null}
-      </section>
+          </Card>
+        </div>
+      ) : null}
     </div>
   );
 }

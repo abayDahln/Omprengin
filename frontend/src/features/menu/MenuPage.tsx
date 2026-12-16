@@ -1,25 +1,33 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Alert } from "../../components/ui/Alert";
-import { Button } from "../../components/ui/Button";
-import { Field, inputClass } from "../../components/ui/Field";
-import { Spinner } from "../../components/ui/Spinner";
-import { fromJakartaInput, jakartaToday, toJakartaInput } from "../../lib/dates";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, CalendarDays, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "../../components/PageHeader";
+import { FormField } from "../../components/FormField";
+import { ErrorState, LoadingState } from "../../components/feedback";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { formatDateLong, formatDateMedium, fromJakartaInput, jakartaToday, toJakartaInput } from "../../lib/dates";
 import { assetUrl, ApiError, errorMessage } from "../../lib/http";
-import { LOGISTICS_OPTIONS } from "../../lib/labels";
-import type { LogisticsStatus, Menu } from "../../lib/types";
-import { fetchMenu, removeMenu, removeMenuImage, saveMenu, uploadMenuImage, type MenuInput } from "./api";
+import type { Menu } from "../../lib/types";
+import { cn } from "@/lib/utils";
+import { fetchMenu, removeMenuImage, saveMenu, uploadMenuImage, type MenuInput } from "./api";
+import { useMenuDraft, type MenuFormState as FormState } from "./menu-draft-context";
 
-interface FormState {
-  items: string[];
-  totalProduced: string;
-  calories: string;
-  protein: string;
-  carbohydrates: string;
-  fat: string;
-  fiber: string;
-  safeUntil: string;
-  logisticsStatus: LogisticsStatus;
-}
+type FieldErrors = Partial<Record<keyof FormState, string>>;
+type ValidationResult = { errors: FieldErrors; focusId: string };
 
 const NUTRIENT_FIELDS = [
   { key: "calories", label: "Kalori", unit: "kkal" },
@@ -42,7 +50,6 @@ function emptyForm(date: string): FormState {
     fat: "0",
     fiber: "0",
     safeUntil: `${date}T23:59`,
-    logisticsStatus: "no_activity",
   };
 }
 
@@ -56,34 +63,53 @@ function formFromMenu(menu: Menu): FormState {
     fat: String(Number(menu.fat)),
     fiber: String(Number(menu.fiber)),
     safeUntil: toJakartaInput(menu.safeUntil),
-    logisticsStatus: menu.logisticsStatus,
   };
 }
 
 export function MenuPage() {
-  const [date, setDate] = useState(() => jakartaToday());
+  const { drafts, saveDraft, clearDraft } = useMenuDraft();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [date, setDate] = useState(() => {
+    const normalized = (params.get("date") ?? "").slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : jakartaToday();
+  });
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const restoredDraft = drafts[date];
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [form, setForm] = useState<FormState>(() => emptyForm(jakartaToday()));
+  const [form, setForm] = useState<FormState>(() => restoredDraft?.form ?? emptyForm(date));
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [file, setFile] = useState<File | null>(() => restoredDraft?.file ?? null);
+  const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [confirmDeleteImage, setConfirmDeleteImage] = useState(false);
-  const [confirmDeleteMenu, setConfirmDeleteMenu] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const draftsRef = useRef(drafts);
+
+  useEffect(() => {
+    draftsRef.current = drafts;
+  });
 
   useEffect(() => {
     const controller = new AbortController();
+    const draft = draftsRef.current[date];
     fetchMenu(date, controller.signal)
       .then((loaded) => {
         if (controller.signal.aborted) return;
         setMenu(loaded);
-        setForm(loaded ? formFromMenu(loaded) : emptyForm(date));
+        if (draft) {
+          setForm(draft.form);
+          setFile(draft.file);
+        } else {
+          setForm(loaded ? formFromMenu(loaded) : emptyForm(date));
+          setFile(null);
+        }
         setStatus("ready");
       })
       .catch((caught) => {
@@ -94,27 +120,31 @@ export function MenuPage() {
     return () => controller.abort();
   }, [date, reloadKey]);
 
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview);
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
   }, [preview]);
 
+  function persistDraft(nextForm: FormState, nextFile: File | null) {
+    saveDraft(date, { form: nextForm, file: nextFile });
+  }
+
   function chooseFile(next: File | null) {
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(next ? URL.createObjectURL(next) : null);
     setFile(next);
+    persistDraft(form, next);
   }
 
   function changeDate(next: string) {
     if (!next) return;
     setDate(next);
+    setParams({ date: next });
     setStatus("loading");
     setLoadError(null);
-    setError(null);
-    setNotice(null);
+    setFieldErrors({});
     setFileError(null);
     setConfirmDeleteImage(false);
-    setConfirmDeleteMenu(false);
-    chooseFile(null);
+    setFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
@@ -124,33 +154,47 @@ export function MenuPage() {
     setReloadKey((key) => key + 1);
   }
 
+  function clearFieldError(key: keyof FormState) {
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
   function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
+    const nextForm = { ...form, [key]: value };
+    setForm(nextForm);
+    persistDraft(nextForm, file);
+    clearFieldError(key);
   }
 
   function updateItem(index: number, value: string) {
-    setForm((current) => ({
-      ...current,
-      items: current.items.map((item, position) => (position === index ? value : item)),
-    }));
+    const nextForm = {
+      ...form,
+      items: form.items.map((item, position) => (position === index ? value : item)),
+    };
+    setForm(nextForm);
+    persistDraft(nextForm, file);
+    clearFieldError("items");
   }
 
   function addItem() {
-    setForm((current) => (
-      current.items.length >= 30 ? current : { ...current, items: [...current.items, ""] }
-    ));
+    if (form.items.length >= 30) return;
+    const nextForm = { ...form, items: [...form.items, ""] };
+    setForm(nextForm);
+    persistDraft(nextForm, file);
   }
 
   function removeItem(index: number) {
-    setForm((current) => (
-      current.items.length <= 1
-        ? current
-        : { ...current, items: current.items.filter((_, position) => position !== index) }
-    ));
+    if (form.items.length <= 1) return;
+    const nextForm = { ...form, items: form.items.filter((_, position) => position !== index) };
+    setForm(nextForm);
+    persistDraft(nextForm, file);
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const next = event.target.files?.[0] ?? null;
+  function selectFile(next: File | null) {
     setFileError(null);
     if (!next) {
       chooseFile(null);
@@ -158,37 +202,60 @@ export function MenuPage() {
     }
     if (!ALLOWED_TYPES.includes(next.type)) {
       setFileError("Gunakan file JPEG, PNG, atau WebP.");
-      event.target.value = "";
       chooseFile(null);
       return;
     }
     if (next.size > MAX_IMAGE_BYTES) {
       setFileError("Ukuran foto maksimal 5 MB.");
-      event.target.value = "";
       chooseFile(null);
       return;
     }
     chooseFile(next);
   }
 
-  function validate(): string | null {
-    const items = form.items.map((item) => item.trim()).filter(Boolean);
-    if (items.length === 0) return "Isi minimal satu lauk.";
-    if (items.length > 30) return "Maksimal 30 lauk.";
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    selectFile(event.target.files?.[0] ?? null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function validate(): ValidationResult | null {
+    const errors: FieldErrors = {};
+    let focusId = "";
+
+    const filledItems = form.items.map((item) => item.trim()).filter(Boolean);
+    if (filledItems.length === 0) {
+      errors.items = "Isi minimal satu nama makanan.";
+      const firstEmpty = form.items.findIndex((item) => !item.trim());
+      focusId = `menu-item-${firstEmpty === -1 ? 0 : firstEmpty}`;
+    } else if (filledItems.length > 30) {
+      errors.items = "Maksimal 30 makanan.";
+      focusId = "menu-item-0";
+    }
 
     const total = Number(form.totalProduced);
     if (form.totalProduced === "" || !Number.isInteger(total) || total < 0) {
-      return "Total produksi harus bilangan bulat 0 atau lebih.";
+      errors.totalProduced = "Total produksi harus bilangan bulat 0 atau lebih.";
+      if (!focusId) focusId = "total-produced";
     }
+
     for (const field of NUTRIENT_FIELDS) {
       const raw = form[field.key];
       if (raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) < 0)) {
-        return `${field.label} harus 0 atau lebih.`;
+        errors[field.key] = `${field.label} harus 0 atau lebih.`;
+        if (!focusId) focusId = `nutrition-${field.key}`;
       }
     }
-    if (!form.safeUntil) return "Isi batas aman konsumsi.";
-    if (form.safeUntil <= `${date}T00:00`) return "Batas aman harus setelah awal tanggal menu.";
-    return null;
+
+    if (!form.safeUntil) {
+      errors.safeUntil = "Isi batas aman konsumsi.";
+      if (!focusId) focusId = "safe-until";
+    } else if (form.safeUntil <= `${date}T00:00`) {
+      errors.safeUntil = "Batas aman harus setelah awal tanggal menu.";
+      if (!focusId) focusId = "safe-until";
+    }
+
+    if (Object.keys(errors).length === 0) return null;
+    return { errors, focusId };
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -197,10 +264,15 @@ export function MenuPage() {
 
     const invalid = validate();
     if (invalid) {
-      setError(invalid);
-      setNotice(null);
+      setFieldErrors(invalid.errors);
+      window.requestAnimationFrame(() => {
+        const target = document.getElementById(invalid.focusId);
+        target?.scrollIntoView({ behavior: "smooth", block: "center" });
+        target?.focus();
+      });
       return;
     }
+    setFieldErrors({});
 
     const items = form.items.map((item) => item.trim()).filter(Boolean);
     const payload: MenuInput = {
@@ -213,34 +285,32 @@ export function MenuPage() {
       fat: Number(form.fat || 0),
       fiber: Number(form.fiber || 0),
       safe_until: fromJakartaInput(form.safeUntil),
-      logistics_status: form.logisticsStatus,
     };
 
     setSaving(true);
-    setError(null);
-    setNotice(null);
     try {
       let saved = await saveMenu(payload);
       if (file) {
         try {
           saved = await uploadMenuImage(saved.id, file);
-        } catch (caught) {
+        } catch {
           setMenu(saved);
           setForm(formFromMenu(saved));
-          setError(`Menu tersimpan, tetapi foto gagal diunggah. ${errorMessage(caught)}`);
+          toast.error("Menu tersimpan, tetapi foto gagal diunggah.");
           return;
         }
-        chooseFile(null);
+        setFile(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
       setMenu(saved);
       setForm(formFromMenu(saved));
-      setNotice("Menu berhasil disimpan.");
+      clearDraft(date);
+      toast.success("Menu berhasil disimpan.");
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setError("Total produksi tidak boleh lebih kecil dari jumlah yang sudah diambil pada tanggal itu.");
+        toast.error("Total produksi tidak boleh lebih kecil dari jumlah yang sudah diambil pada tanggal itu.");
       } else {
-        setError(errorMessage(caught));
+        toast.error(errorMessage(caught));
       }
     } finally {
       setSaving(false);
@@ -250,43 +320,13 @@ export function MenuPage() {
   async function handleDeleteImage() {
     if (!menu) return;
     setSaving(true);
-    setError(null);
-    setNotice(null);
     try {
       const updated = await removeMenuImage(menu.id);
       setMenu(updated);
       setConfirmDeleteImage(false);
-      setNotice("Foto menu dihapus.");
+      toast.success("Foto menu dihapus.");
     } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDeleteMenu() {
-    if (!menu) return;
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await removeMenu(menu.id);
-      setMenu(null);
-      setForm(emptyForm(date));
-      setConfirmDeleteMenu(false);
-      chooseFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      setNotice("Menu dihapus.");
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 404) {
-        setMenu(null);
-        setForm(emptyForm(date));
-        setNotice("Menu sudah tidak ada.");
-      } else if (caught instanceof ApiError && caught.status === 409) {
-        setError("Menu tidak bisa dihapus karena sudah ada distribusi atau request pada tanggal itu.");
-      } else {
-        setError(errorMessage(caught));
-      }
+      toast.error(errorMessage(caught));
     } finally {
       setSaving(false);
     }
@@ -295,250 +335,284 @@ export function MenuPage() {
   const previewSrc = preview ?? assetUrl(menu?.imageUrl);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="page-title">Menu harian</h1>
-          <p className="page-subtitle">Satu menu per tanggal, lengkap dengan foto, gizi, dan logistik.</p>
-        </div>
-        <div className="w-full sm:w-52">
-          <Field label="Tanggal" htmlFor="menu-date" hint="Mengganti tanggal memuat menu tanggal tersebut.">
-            <input
-              id="menu-date"
-              type="date"
-              className={inputClass}
-              value={date}
-              onChange={(event) => changeDate(event.target.value)}
-              disabled={saving}
-            />
-          </Field>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="-ml-2 w-fit"
+        onClick={() => navigate(-1)}
+      >
+        <ArrowLeft className="size-4" />
+        Kembali
+      </Button>
+      <PageHeader title="Tambah/Edit menu" />
 
       {status === "loading" ? (
-        <section className="mt-6 grid place-items-center gap-2 card p-10 text-sm text-muted">
-          <Spinner className="size-6 text-brand-600" />
-          Memuat menu…
-        </section>
+        <LoadingState label="Memuat menu…" />
       ) : status === "error" ? (
-        <div className="mt-6 space-y-3">
-          <Alert>{loadError ?? "Menu gagal dimuat."}</Alert>
-          <Button type="button" variant="secondary" onClick={retry}>Coba lagi</Button>
-        </div>
+        <ErrorState message={loadError ?? "Menu gagal dimuat."} onRetry={retry} />
       ) : (
-        <>
-          {error ? <div className="mt-6"><Alert>{error}</Alert></div> : null}
-          {notice ? <div className="mt-6"><Alert tone="success">{notice}</Alert></div> : null}
-          {!menu ? (
-            <div className="mt-6">
-              <Alert tone="info">Belum ada menu untuk tanggal ini. Isi form lalu simpan untuk membuat menu baru.</Alert>
-            </div>
-          ) : null}
+        <div className="space-y-6">
+          <form className="space-y-6" onSubmit={handleSubmit} noValidate>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Menu hari ini</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <section className="space-y-3">
+                  <h3 className="text-sm font-medium">Foto menu</h3>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Pilih atau tarik foto menu"
+                    aria-disabled={saving}
+                    onClick={() => {
+                      if (!saving) fileInputRef.current?.click();
+                    }}
+                    onKeyDown={(event) => {
+                      if (saving) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      if (!saving) setDragActive(true);
+                    }}
+                    onDragLeave={() => setDragActive(false)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setDragActive(false);
+                      if (!saving) selectFile(event.dataTransfer.files?.[0] ?? null);
+                    }}
+                    className={cn(
+                      "relative grid min-h-64 w-full place-items-center overflow-hidden rounded-2xl border-2 border-dashed p-4 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/40",
+                      dragActive
+                        ? "border-primary bg-primary-container/40"
+                        : "border-outline-variant bg-surface-container-low",
+                      saving && "pointer-events-none opacity-60",
+                    )}
+                  >
+                    {previewSrc ? (
+                      <img src={previewSrc} alt="Pratinjau foto menu" className="max-h-80 w-full object-contain" />
+                    ) : (
+                      <div className="space-y-2 text-sm text-muted-foreground">
+                        <ImagePlus className="mx-auto size-8 text-primary" />
+                        <p className="font-medium text-foreground">Belum ada foto</p>
+                        <p className="text-xs">JPEG, PNG, atau WebP. Maksimal 5 MB.</p>
+                      </div>
+                    )}
+                    <Input
+                      ref={fileInputRef}
+                      id="menu-image"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleFileChange}
+                      disabled={saving}
+                      tabIndex={-1}
+                      className="sr-only"
+                    />
+                  </div>
 
-          <form className="mt-4 space-y-4" onSubmit={handleSubmit} noValidate>
-            <section className="card p-5 sm:p-6">
-              <h2 className="section-title">Lauk & status logistik</h2>
+                  {fileError ? <p className="text-xs text-destructive">{fileError}</p> : null}
 
-              <div className="mt-4">
-                <Field label="Daftar lauk" htmlFor="menu-item-0" hint="Urutan input menjadi urutan tampilan. Maksimal 30 lauk.">
-                  <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {preview ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          chooseFile(null);
+                          if (fileInputRef.current) fileInputRef.current.value = "";
+                        }}
+                      >
+                        Batalkan pilihan foto
+                      </Button>
+                    ) : null}
+
+                    {menu?.imageUrl && !preview ? (
+                      <AlertDialog open={confirmDeleteImage} onOpenChange={setConfirmDeleteImage}>
+                        <AlertDialogTrigger asChild>
+                          <Button type="button" variant="outline" size="sm" disabled={saving}>
+                            Hapus foto tersimpan
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Hapus foto menu?</AlertDialogTitle>
+                            <AlertDialogDescription>Foto akan dihapus dari menu tanggal ini.</AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel disabled={saving}>Batal</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-destructive text-white hover:bg-destructive/90"
+                              onClick={() => void handleDeleteImage()}
+                            >
+                              Ya, hapus
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    ) : null}
+                  </div>
+                </section>
+
+                <section className="space-y-3">
+                  <FormField label="Tanggal" htmlFor="menu-date">
+                    <div className="relative">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 w-full justify-between text-sm font-normal"
+                        onClick={() => {
+                          const input = dateInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+                          if (!input) return;
+                          if (typeof input.showPicker === "function") input.showPicker();
+                          else input.focus();
+                        }}
+                        disabled={saving}
+                      >
+                        <span className="hidden sm:inline">{formatDateLong(date)}</span>
+                        <span className="sm:hidden">{formatDateMedium(date)}</span>
+                        <CalendarDays className="size-4 text-muted-foreground" />
+                      </Button>
+                      <input
+                        ref={dateInputRef}
+                        id="menu-date"
+                        type="date"
+                        value={date}
+                        onChange={(event) => changeDate(event.target.value)}
+                        disabled={saving}
+                        tabIndex={-1}
+                        className="sr-only"
+                      />
+                    </div>
+                  </FormField>
+                </section>
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-medium">Makanan</h3>
+                  <FormField label="Daftar makanan" htmlFor="menu-item-0" error={fieldErrors.items}>
+                    <div className="space-y-2">
                     {form.items.map((item, index) => (
                       <div key={index} className="flex gap-2">
-                        <input
-                          id={index === 0 ? "menu-item-0" : undefined}
-                          aria-label={`Lauk ${index + 1}`}
+                        <Input
+                          id={`menu-item-${index}`}
+                          aria-label={`Makanan ${index + 1}`}
+                          aria-invalid={fieldErrors.items && !item.trim() ? true : undefined}
                           type="text"
                           maxLength={120}
-                          className={inputClass}
                           value={item}
                           onChange={(event) => updateItem(index, event.target.value)}
-                          placeholder={`Lauk ${index + 1}`}
+                          placeholder={`Makanan ${index + 1}`}
                           disabled={saving}
                         />
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon"
                           onClick={() => removeItem(index)}
                           disabled={saving || form.items.length === 1}
-                          className="shrink-0 rounded-full px-3 py-2 text-xs font-semibold text-muted transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                          aria-label={`Hapus makanan ${index + 1}`}
                         >
-                          Hapus
-                        </button>
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     ))}
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="outline"
+                      size="sm"
                       onClick={addItem}
                       disabled={saving || form.items.length >= 30}
                     >
-                      + Tambah lauk
+                      <Plus className="size-4" />
+                      Tambah makanan
                     </Button>
                   </div>
-                </Field>
-              </div>
+                  </FormField>
+                </section>
 
-              <div className="mt-4">
-                <Field label="Status logistik" htmlFor="menu-logistics">
-                  <select
-                    id="menu-logistics"
-                    className={inputClass}
-                    value={form.logisticsStatus}
-                    onChange={(event) => setField("logisticsStatus", event.target.value as LogisticsStatus)}
-                    disabled={saving}
-                  >
-                    {LOGISTICS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-            </section>
-
-            <section className="card p-5 sm:p-6">
-              <h2 className="section-title">Gizi per porsi</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {NUTRIENT_FIELDS.map((field) => (
-                  <Field key={field.key} label={`${field.label} (${field.unit})`} htmlFor={`nutrition-${field.key}`}>
-                    <input
-                      id={`nutrition-${field.key}`}
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      className={inputClass}
-                      value={form[field.key]}
-                      onChange={(event) => setField(field.key, event.target.value)}
-                      disabled={saving}
-                    />
-                  </Field>
-                ))}
-              </div>
-            </section>
-
-            <section className="card p-5 sm:p-6">
-              <h2 className="section-title">Produksi & batas aman</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label="Total produksi (porsi)" htmlFor="total-produced" hint="Batas keras semua pengambilan pada tanggal ini.">
-                  <input
-                    id="total-produced"
-                    type="number"
-                    min="0"
-                    step="1"
-                    inputMode="numeric"
-                    className={inputClass}
-                    value={form.totalProduced}
-                    onChange={(event) => setField("totalProduced", event.target.value)}
-                    placeholder="mis. 500"
-                    disabled={saving}
-                  />
-                </Field>
-                <Field label="Batas aman konsumsi" htmlFor="safe-until" hint="Waktu Asia/Jakarta (WIB).">
-                  <input
-                    id="safe-until"
-                    type="datetime-local"
-                    className={inputClass}
-                    value={form.safeUntil}
-                    onChange={(event) => setField("safeUntil", event.target.value)}
-                    disabled={saving}
-                  />
-                </Field>
-              </div>
-            </section>
-
-            <section className="card p-5 sm:p-6">
-              <h2 className="section-title">Foto menu</h2>
-              <div className="mt-4 flex flex-col gap-4 sm:flex-row">
-                <div className="sm:w-48">
-                  {previewSrc ? (
-                    <img src={previewSrc} alt="Pratinjau foto menu" className="aspect-[4/3] w-full rounded-2xl object-cover ring-1 ring-line" />
-                  ) : (
-                    <div className="grid aspect-[4/3] w-full place-items-center rounded-2xl border border-dashed border-brand-200 bg-cream text-xs text-muted/70">
-                      Belum ada foto
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 space-y-2">
-                  <label htmlFor="menu-image" className="block text-sm font-medium text-ink">
-                    Pilih foto
-                  </label>
-                  <input
-                    ref={fileInputRef}
-                    id="menu-image"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileChange}
-                    disabled={saving}
-                    className="block w-full text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
-                  />
-                  <p className="text-xs text-muted">JPEG, PNG, atau WebP. Maksimal 5 MB. Foto diunggah saat menu disimpan.</p>
-                  {fileError ? <p className="text-xs text-red-600">{fileError}</p> : null}
-
-                  {preview ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        chooseFile(null);
-                        if (fileInputRef.current) fileInputRef.current.value = "";
-                      }}
-                      className="text-xs font-semibold text-muted underline"
-                    >
-                      Batalkan pilihan foto
-                    </button>
-                  ) : null}
-
-                  {menu?.imageUrl && !preview ? (
-                    confirmDeleteImage ? (
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="text-muted">Hapus foto yang tersimpan?</span>
-                        <Button type="button" variant="danger" onClick={() => void handleDeleteImage()} loading={saving}>Ya, hapus</Button>
-                        <Button type="button" variant="ghost" onClick={() => setConfirmDeleteImage(false)} disabled={saving}>Batal</Button>
+                <section className="space-y-3">
+                  <h3 className="text-sm font-medium">Gizi per porsi</h3>
+                  <div className="flex flex-wrap gap-3">
+                    {NUTRIENT_FIELDS.map((field) => (
+                      <div key={field.key} className="min-w-[7.5rem] flex-1">
+                        <FormField
+                          label={`${field.label} (${field.unit})`}
+                          htmlFor={`nutrition-${field.key}`}
+                          error={fieldErrors[field.key]}
+                        >
+                          <Input
+                            id={`nutrition-${field.key}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            aria-invalid={fieldErrors[field.key] ? true : undefined}
+                            value={form[field.key]}
+                            onChange={(event) => setField(field.key, event.target.value)}
+                            disabled={saving}
+                          />
+                        </FormField>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteImage(true)}
-                        disabled={saving}
-                        className="text-xs font-semibold text-red-600 underline"
+                    ))}
+                  </div>
+                </section>
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-medium">Produksi & batas aman</h3>
+                  <div className="flex flex-wrap gap-3">
+                    <div className="min-w-[12rem] flex-1">
+                      <FormField
+                        label="Total produksi"
+                        htmlFor="total-produced"
+                        error={fieldErrors.totalProduced}
                       >
-                        Hapus foto
-                      </button>
-                    )
-                  ) : null}
-                </div>
-              </div>
-            </section>
+                        <Input
+                          id="total-produced"
+                          type="number"
+                          min="0"
+                          step="1"
+                          inputMode="numeric"
+                          aria-invalid={fieldErrors.totalProduced ? true : undefined}
+                          value={form.totalProduced}
+                          onChange={(event) => setField("totalProduced", event.target.value)}
+                          placeholder="Jumlah porsi"
+                          disabled={saving}
+                        />
+                      </FormField>
+                    </div>
+                    <div className="min-w-[12rem] flex-1">
+                      <FormField
+                        label="Batas aman konsumsi"
+                        htmlFor="safe-until"
+                        hint="WIB"
+                        error={fieldErrors.safeUntil}
+                      >
+                        <Input
+                          id="safe-until"
+                          type="datetime-local"
+                          aria-invalid={fieldErrors.safeUntil ? true : undefined}
+                          value={form.safeUntil}
+                          onChange={(event) => setField("safeUntil", event.target.value)}
+                          disabled={saving}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                </section>
 
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-4">
-              <Button type="submit" loading={saving} className="w-full sm:w-auto">{saving ? "Menyimpan…" : "Simpan menu"}</Button>
-              <span className="text-xs leading-relaxed text-muted">Menyimpan akan membuat atau memperbarui menu tanggal ini.</span>
-            </div>
+                <Button type="submit" loading={saving} className="w-full sm:w-auto">
+                  {saving ? "Menyimpan…" : "Simpan menu"}
+                </Button>
+              </CardContent>
+            </Card>
           </form>
-
-          {menu ? (
-            <section className="mt-4 rounded-3xl border border-red-100 bg-red-50/50 p-5 sm:p-6">
-              <h2 className="section-title">Hapus menu</h2>
-              <p className="mt-1 text-xs text-muted">
-                Hanya bisa dihapus jika belum ada distribusi atau request pada tanggal ini.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {confirmDeleteMenu ? (
-                  <>
-                    <Button type="button" variant="danger" onClick={() => void handleDeleteMenu()} loading={saving}>
-                      Ya, hapus menu
-                    </Button>
-                    <Button type="button" variant="ghost" onClick={() => setConfirmDeleteMenu(false)} disabled={saving}>
-                      Batal
-                    </Button>
-                  </>
-                ) : (
-                  <Button type="button" variant="danger" onClick={() => setConfirmDeleteMenu(true)} disabled={saving}>
-                    Hapus menu
-                  </Button>
-                )}
-              </div>
-            </section>
-          ) : null}
-        </>
+        </div>
       )}
     </div>
   );

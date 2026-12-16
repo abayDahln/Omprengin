@@ -9,6 +9,7 @@ import {
   deleteMenuImage,
   getMenuByDate,
   getTodayMenu,
+  listMenus,
   updateMenuLogistics,
   uploadMenuImage,
   upsertMenu,
@@ -42,6 +43,16 @@ const menuSchema = z.object({
 
 router.get("/today", asyncRoute(async (_req, res) => {
   res.json({ menu: await getTodayMenu() });
+}));
+
+router.get("/history", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {
+  const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+  const { from, to, limit } = z.object({
+    from: dateField,
+    to: dateField,
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  }).parse(req.query);
+  res.json({ menus: await listMenus({ from, to, limit }) });
 }));
 
 router.get("/", requireAuth, requireRole("ADMIN_DAPUR"), asyncRoute(async (req, res) => {

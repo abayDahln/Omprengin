@@ -83,20 +83,3 @@ export async function getRecap(dateInput, classId) {
     distributions: distributions.map(serializeDistribution),
   };
 }
-
-/**
- * Staff closes a day: every distribution whose containers are not all back
- * is marked as a discrepancy. Idempotent; safe to call more than once.
- */
-export async function closeDay(dateInput) {
-  const day = dateInput ? parseDateOnly(dateInput) : todayDate();
-  if (day > todayDate()) throw new AppError(400, "A future date cannot be closed.");
-  // Column-to-column comparison is not expressible in Prisma's filter API, so this is raw SQL.
-  const marked = await prisma.$executeRaw`
-    UPDATE distributions
-    SET status = 'selisih'
-    WHERE date = ${day}::date
-      AND total_returned < total_picked_up
-      AND status <> 'selisih'`;
-  return { date: day, discrepancies_marked: marked };
-}

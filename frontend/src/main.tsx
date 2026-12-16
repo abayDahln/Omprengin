@@ -1,14 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
-import "@fontsource/poppins/latin-600.css";
-import "@fontsource/poppins/latin-700.css";
-import "@fontsource/plus-jakarta-sans/latin-400.css";
-import "@fontsource/plus-jakarta-sans/latin-500.css";
-import "@fontsource/plus-jakarta-sans/latin-600.css";
-import "@fontsource/plus-jakarta-sans/latin-700.css";
+import "@fontsource-variable/inter";
 import { AuthProvider } from "./features/auth/AuthProvider";
+import { MenuDraftProvider } from "./features/menu/menu-draft";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Toaster } from "./components/ui/sonner";
 import { AppRouter } from "./app/router";
 import "./index.css";
 
@@ -22,7 +19,10 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <AuthProvider>
-        <AppRouter />
+        <MenuDraftProvider>
+          <AppRouter />
+          <Toaster position="top-center" richColors />
+        </MenuDraftProvider>
       </AuthProvider>
     </ErrorBoundary>
   </StrictMode>,
