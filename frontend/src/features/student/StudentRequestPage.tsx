@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { PageHeader } from "../../components/PageHeader";
-import { AppAlert } from "../../components/feedback";
+import { AppAlert, ErrorState, LoadingState } from "../../components/feedback";
 import { FormField } from "../../components/FormField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,12 @@ import { REQUEST_TYPE_LABELS } from "../../lib/labels";
 import type { ClassSummary, Distribution, RequestType } from "../../lib/types";
 import { useAuth } from "../auth/auth-context";
 import { fetchMyClass } from "../distributions/api";
+import {
+  TRANSACTIONS_CLOSED_MESSAGE,
+  transactionsClosedMessage,
+  transactionsOpen,
+} from "../menu/transaction-window";
+import { useTodayMenu } from "../menu/useTodayMenu";
 import { createRequest } from "../requests/api";
 
 export function StudentRequestPage() {
@@ -28,6 +34,7 @@ export function StudentRequestPage() {
   const [type, setType] = useState<RequestType>("PICKUP");
   const [quantity, setQuantity] = useState("1");
   const [submitting, setSubmitting] = useState(false);
+  const { state: menuState, reload: reloadMenu } = useTodayMenu();
 
   useEffect(() => {
     if (!qrToken) navigate("/siswa/scan", { replace: true });
@@ -81,7 +88,9 @@ export function StudentRequestPage() {
       }
       if (caught.status === 404) return "Menu belum tersedia. Coba lagi nanti.";
       if (caught.status === 409) {
-        if (caught.message.toLowerCase().includes("already waiting")) {
+        const message = caught.message.toLowerCase();
+        if (message.includes("transactions are closed")) return TRANSACTIONS_CLOSED_MESSAGE;
+        if (message.includes("already waiting")) {
           return "Request untuk QR ini masih menunggu persetujuan.";
         }
         return "Request tidak dapat dikirim. Coba lagi.";
@@ -130,7 +139,13 @@ export function StudentRequestPage() {
 
       {!classInfo ? <AppAlert>Akun belum terhubung ke kelas. Hubungi Staff Sekolah.</AppAlert> : null}
 
-      {noRequestPossible ? (
+      {menuState.status === "loading" ? (
+        <LoadingState label="Memuat status MBG…" />
+      ) : menuState.status === "error" ? (
+        <ErrorState message={menuState.message ?? "Status MBG gagal dimuat."} onRetry={reloadMenu} />
+      ) : !transactionsOpen(menuState.menu) ? (
+        <AppAlert tone="info">{transactionsClosedMessage(menuState.menu)}</AppAlert>
+      ) : noRequestPossible ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Detail request</CardTitle>

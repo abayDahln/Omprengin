@@ -1,6 +1,15 @@
 import { prisma } from "../../config/database.js";
 import { AppError } from "../../utils/errors.js";
+import { todayDate } from "../../utils/date.js";
+import {
+  assertTransactionsOpen,
+  expirePendingForDate,
+  expireStaleRequests,
+  REQUEST_EXPIRED_MESSAGE,
+  TRANSACTIONS_CLOSED_MESSAGE,
+} from "../menu/transaction-window.js";
 import { resolveActiveQrSession } from "../qr/qr.service.js";
+import { notifyRequestsChanged } from "./request-events.js";
 
 const REQUEST_INCLUDE = {
   requester: {
@@ -67,8 +76,17 @@ async function findRequester(tx, user, requesterId) {
   return requester;
 }
 
-export function createRequest(user, input) {
-  return prisma.$transaction(async (tx) => {
+export async function createRequest(user, input) {
+  const result = await prisma.$transaction(async (tx) => {
+    // Check the transaction window before looking at the QR token, so a token
+    // expired by the window closing still answers with the closed message.
+    const [todayRow] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${todayDate()}::date AND deleted_at IS NULL FOR UPDATE`;
+    const todayMenu = todayRow
+      ? await tx.dailyMenu.findUnique({ where: { id: todayRow.id }, select: { logisticsStatus: true } })
+      : null;
+    if (!todayMenu) throw new AppError(404, "No menu was found for the QR session date.");
+    assertTransactionsOpen(todayMenu.logisticsStatus);
+
     // A token is only usable while it is both unused and not expired, so a scanned
     // QR cannot be replayed after it has already authorized one request.
     const session = await resolveActiveQrSession(tx, input.qr_token);
@@ -94,9 +112,10 @@ export function createRequest(user, input) {
 
     const menu = await tx.dailyMenu.findFirst({
       where: { date: session.date, deletedAt: null },
-      select: { id: true },
+      select: { id: true, logisticsStatus: true },
     });
     if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
+    assertTransactionsOpen(menu.logisticsStatus);
 
     // Single-use guard: only one concurrent submission can claim this token, so a
     // photographed or reused QR cannot authorize a second request.
@@ -127,6 +146,8 @@ export function createRequest(user, input) {
     }
     return { request };
   });
+  notifyRequestsChanged();
+  return result;
 }
 
 function requestFilters(query) {
@@ -137,7 +158,22 @@ function requestFilters(query) {
   };
 }
 
+export function countStaffPendingRequests(user) {
+  return prisma.distributionRequest.count({
+    where: {
+      status: "PENDING",
+      qrSession: { generatedBy: user.id, date: todayDate() },
+    },
+  });
+}
+
+export async function getStaffPendingCount(user) {
+  await expireStaleRequests(prisma);
+  return countStaffPendingRequests(user);
+}
+
 export async function listStaffRequests(user, query) {
+  await expireStaleRequests(prisma);
   const requests = await prisma.distributionRequest.findMany({
     where: {
       ...(query.status ? { status: query.status } : {}),
@@ -155,6 +191,7 @@ export async function listStaffRequests(user, query) {
 }
 
 export async function listMyRequests(user, query) {
+  await expireStaleRequests(prisma);
   const requests = await prisma.distributionRequest.findMany({
     where: { ...requestFilters(query), requesterId: user.id },
     orderBy: { createdAt: "desc" },
@@ -167,6 +204,7 @@ export async function listMyRequests(user, query) {
 /** Every request made by the signed-in student's class, so the home page can show class activity. */
 export async function listClassRequests(user, query) {
   if (!user.classId) return { requests: [] };
+  await expireStaleRequests(prisma);
   const requests = await prisma.distributionRequest.findMany({
     where: { ...requestFilters(query), classId: user.classId },
     orderBy: { createdAt: "desc" },
@@ -176,28 +214,31 @@ export async function listClassRequests(user, query) {
   return { requests };
 }
 
-async function lockPendingRequest(tx, id) {
+async function lockRequest(tx, id) {
   const [locked] = await tx.$queryRaw`SELECT id FROM distribution_requests WHERE id = ${id} FOR UPDATE`;
   if (!locked) throw new AppError(404, "Distribution request not found.");
 
   const request = await tx.distributionRequest.findUnique({
     where: { id },
     include: {
-      qrSession: { select: { id: true, date: true, generatedBy: true } },
+      qrSession: { select: { id: true, date: true, generatedBy: true, expiresAt: true } },
       requester: { select: { id: true, name: true, role: true, classId: true } },
       class: { select: { id: true, name: true, studentCapacity: true } },
     },
   });
   if (!request) throw new AppError(404, "Distribution request not found.");
-  if (request.status !== "PENDING") throw new AppError(409, "This request has already been reviewed.");
   return request;
 }
 
-function lockMenu(tx, date) {
-  return tx.$queryRaw`SELECT id, total_produced FROM daily_menus WHERE date = ${date}::date FOR UPDATE`.then(([row]) => {
-    if (!row) throw new AppError(404, "No menu was found for the QR session date.");
-    return row;
+async function lockMenu(tx, date) {
+  const [row] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${date}::date AND deleted_at IS NULL FOR UPDATE`;
+  if (!row) throw new AppError(404, "No menu was found for the QR session date.");
+  const menu = await tx.dailyMenu.findUnique({
+    where: { id: row.id },
+    select: { id: true, totalProduced: true, logisticsStatus: true },
   });
+  if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
+  return menu;
 }
 
 async function upsertDistribution(tx, { classId, userId, menuId, date }) {
@@ -221,14 +262,39 @@ async function upsertDistribution(tx, { classId, userId, menuId, date }) {
   return locked;
 }
 
-export function approveRequest(user, id) {
-  return prisma.$transaction(async (tx) => {
-    const request = await lockPendingRequest(tx, id);
+export async function approveRequest(user, id) {
+  const result = await prisma.$transaction(async (tx) => {
+    const preview = await tx.distributionRequest.findUnique({
+      where: { id },
+      select: { qrSession: { select: { date: true } } },
+    });
+    if (!preview) throw new AppError(404, "Distribution request not found.");
+
+    // Lock the menu before the request row (same order as status updates) so a
+    // status change and an approval cannot deadlock or slip past each other.
+    const menu = await lockMenu(tx, preview.qrSession.date);
+    const request = await lockRequest(tx, id);
+    if (request.status !== "PENDING") {
+      if (request.status === "EXPIRED") return { expired: true };
+      throw new AppError(409, "This request has already been reviewed.");
+    }
     if (request.qrSession.generatedBy !== user.id) {
       throw new AppError(403, "Only the staff member who generated this QR can review the request.");
     }
 
-    const menu = await lockMenu(tx, request.qrSession.date);
+    const now = new Date();
+    if (menu.logisticsStatus !== "ARRIVED") {
+      await expirePendingForDate(tx, request.qrSession.date, now);
+      return { closed: true };
+    }
+    if (request.qrSession.expiresAt <= now) {
+      await tx.distributionRequest.update({
+        where: { id: request.id },
+        data: { status: "EXPIRED", reviewedAt: now },
+      });
+      return { expired: true };
+    }
+
     const isStudent = request.requester.role === "SISWA";
     if (!isStudent && request.requester.role !== "STAFF_SEKOLAH") {
       throw new AppError(409, "The requester is no longer allowed to receive MBG meals.");
@@ -269,7 +335,7 @@ export function approveRequest(user, id) {
         _sum: { totalPickedUp: true },
       });
       const alreadyPickedUp = aggregate._sum.totalPickedUp ?? 0;
-      if (alreadyPickedUp + request.quantity > Number(menu.total_produced)) {
+      if (alreadyPickedUp + request.quantity > Number(menu.totalProduced)) {
         throw new AppError(409, "The daily MBG total has been reached; this pickup cannot be approved.");
       }
 
@@ -332,13 +398,31 @@ export function approveRequest(user, id) {
     });
     return { request: reviewed, distribution };
   });
+  notifyRequestsChanged();
+  if (result.expired) throw new AppError(409, REQUEST_EXPIRED_MESSAGE);
+  if (result.closed) throw new AppError(409, TRANSACTIONS_CLOSED_MESSAGE);
+  return result;
 }
 
-export function rejectRequest(user, id, rejectionReason) {
-  return prisma.$transaction(async (tx) => {
-    const request = await lockPendingRequest(tx, id);
+export async function rejectRequest(user, id, rejectionReason) {
+  await expireStaleRequests(prisma);
+  const result = await prisma.$transaction(async (tx) => {
+    const request = await lockRequest(tx, id);
+    if (request.status !== "PENDING") {
+      if (request.status === "EXPIRED") return { expired: true };
+      throw new AppError(409, "This request has already been reviewed.");
+    }
     if (request.qrSession.generatedBy !== user.id) {
       throw new AppError(403, "Only the staff member who generated this QR can review the request.");
+    }
+
+    const now = new Date();
+    if (request.qrSession.expiresAt <= now) {
+      await tx.distributionRequest.update({
+        where: { id: request.id },
+        data: { status: "EXPIRED", reviewedAt: now },
+      });
+      return { expired: true };
     }
 
     const reviewed = await tx.distributionRequest.update({
@@ -346,11 +430,14 @@ export function rejectRequest(user, id, rejectionReason) {
       data: {
         status: "REJECTED",
         reviewedById: user.id,
-        reviewedAt: new Date(),
+        reviewedAt: now,
         rejectionReason,
       },
       include: REQUEST_INCLUDE,
     });
     return { request: reviewed };
   });
+  notifyRequestsChanged();
+  if (result.expired) throw new AppError(409, REQUEST_EXPIRED_MESSAGE);
+  return result;
 }

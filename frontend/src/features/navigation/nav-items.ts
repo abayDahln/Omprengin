@@ -20,8 +20,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { to: "/staff", label: "Beranda", icon: "home", end: true },
     { to: "/staff/qr", label: "QR", icon: "qr" },
     { to: "/staff/requests", label: "Request", icon: "inbox" },
-    { to: "/staff/classes", label: "Kelas", icon: "users" },
-    { to: "/staff/recap", label: "Rekap", icon: "chart" },
+    { to: "/staff/classes", label: "Kelola", icon: "users" },
     { to: "/staff/profil", label: "Profil", icon: "user" },
   ],
   SISWA: [
@@ -62,11 +61,12 @@ export const MOBILE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { to: "/admin/menu", label: "Menu", icon: "utensils" },
     { to: "/admin/rekap", label: "Rekap", icon: "chart" },
   ],
+  // Four tabs around the raised QR button; Profil sits at the right corner.
   STAFF_SEKOLAH: [
     { to: "/staff", label: "Beranda", icon: "home", end: true },
     { to: "/staff/requests", label: "Request", icon: "inbox" },
-    { to: "/staff/recap", label: "Rekap", icon: "chart" },
-    { to: "/staff/classes", label: "Kelas", icon: "users" },
+    { to: "/staff/classes", label: "Kelola", icon: "users" },
+    { to: "/staff/profil", label: "Profil", icon: "user" },
   ],
   // Profil stays here so the raised scan button keeps its five even slots.
   // It is also reachable from the avatar menu in the mobile top bar.

@@ -1,4 +1,5 @@
-import { apiFetch } from "../../lib/http";
+import { API_BASE, apiFetch, UNAUTHORIZED_EVENT } from "../../lib/http";
+import { clearSession, readToken } from "../../lib/auth-storage";
 import type { DistributionRequest, RequestStatus, RequestType } from "../../lib/types";
 
 export interface RequestFilters {
@@ -60,4 +61,57 @@ export async function approveRequest(id: number): Promise<void> {
 
 export async function rejectRequest(id: number, reason: string): Promise<void> {
   await apiFetch(`/distribution-requests/${id}/reject`, { method: "POST", body: { reason } });
+}
+
+/**
+ * Subscribes to the staff's pending-request count. The server pushes a new number
+ * whenever the queue changes or a QR session expires, so callers only update the
+ * badge instead of refetching the whole request list.
+ */
+export async function streamPendingCount(
+  onCount: (count: number) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const token = readToken();
+  const response = await fetch(`${API_BASE}/distribution-requests/pending-count/stream`, {
+    method: "GET",
+    headers: {
+      Accept: "text/event-stream",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    cache: "no-store",
+    signal,
+  });
+
+  if (response.status === 401 && token) {
+    clearSession();
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    return;
+  }
+  if (!response.ok || !response.body) throw new Error("Pending count stream failed.");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary !== -1) {
+        const block = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        for (const line of block.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const count = Number(line.slice(5).trim());
+          if (Number.isInteger(count) && count >= 0) onCount(count);
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

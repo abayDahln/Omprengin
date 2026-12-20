@@ -9,6 +9,7 @@ import { jakartaToday } from "../../lib/dates";
 import { errorMessage } from "../../lib/http";
 import type { QrSessionInfo } from "../../lib/types";
 import { useAuth } from "../auth/auth-context";
+import { TRANSACTIONS_CLOSED_MESSAGE, isTransactionsClosedError } from "../menu/transaction-window";
 import { generateQr } from "./api";
 
 function storageKey(userId: number, date: string): string {
@@ -85,7 +86,7 @@ export function MyQrPanel() {
       setSession(stored);
       toast.success("QR dibuat.");
     } catch (caught) {
-      toast.error(errorMessage(caught));
+      toast.error(isTransactionsClosedError(caught) ? TRANSACTIONS_CLOSED_MESSAGE : errorMessage(caught));
     } finally {
       setGenerating(false);
     }

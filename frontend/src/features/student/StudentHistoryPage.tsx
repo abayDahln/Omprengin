@@ -17,6 +17,7 @@ const STATUS_FILTERS: { value: RequestStatus | ""; label: string }[] = [
   { value: "PENDING", label: "Menunggu" },
   { value: "APPROVED", label: "Disetujui" },
   { value: "REJECTED", label: "Ditolak" },
+  { value: "EXPIRED", label: "Kedaluwarsa" },
 ];
 
 export function StudentHistoryPage() {
@@ -61,9 +62,16 @@ export function StudentHistoryPage() {
       <PageHeader title="Riwayat request" description="Riwayat pengajuan ompreng." />
 
       <Tabs value={status} onValueChange={(value) => changeFilter(setStatus, value as RequestStatus | "")}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList
+          variant="line"
+          className="h-10 w-full justify-start gap-1 overflow-x-auto border-b border-outline-variant p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {STATUS_FILTERS.map((filter) => (
-            <TabsTrigger key={filter.value || "all"} value={filter.value} className="text-xs sm:text-sm">
+            <TabsTrigger
+              key={filter.value || "all"}
+              value={filter.value}
+              className="flex-none shrink-0 rounded-none px-2 text-xs sm:text-sm"
+            >
               {filter.label}
             </TabsTrigger>
           ))}
@@ -121,7 +129,9 @@ export function StudentHistoryPage() {
                     <dd className="font-medium">{request.reviewedBy ? request.reviewedBy.name : "—"}</dd>
                   </div>
                   <div>
-                    <dt className="text-muted-foreground">Waktu review</dt>
+                    <dt className="text-muted-foreground">
+                      {request.status === "EXPIRED" ? "Waktu kedaluwarsa" : "Waktu review"}
+                    </dt>
                     <dd className="font-medium">{request.reviewedAt ? formatDateTime(request.reviewedAt) : "—"}</dd>
                   </div>
                 </dl>

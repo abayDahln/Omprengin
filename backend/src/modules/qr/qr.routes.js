@@ -6,6 +6,8 @@ import { env } from "../../config/env.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { AppError, asyncRoute } from "../../utils/errors.js";
 import { todayDate } from "../../utils/date.js";
+import { assertTransactionsOpen } from "../menu/transaction-window.js";
+import { notifyRequestsChanged } from "../request/request-events.js";
 import { resolveActiveQrSession } from "./qr.service.js";
 
 const router = Router();
@@ -30,6 +32,15 @@ router.post("/generate", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(a
   const lockKey = `${req.user.id}:${date.toISOString().slice(0, 10)}`;
 
   const result = await prisma.$transaction(async (tx) => {
+    // Keep the MBG status stable while this QR is being created.
+    await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${date}::date AND deleted_at IS NULL FOR SHARE`;
+    const menu = await tx.dailyMenu.findFirst({
+      where: { date, deletedAt: null },
+      select: { logisticsStatus: true },
+    });
+    if (!menu) throw new AppError(404, "Today's menu is not available yet.");
+    assertTransactionsOpen(menu.logisticsStatus);
+
     // Serialize generation for this staff+date so concurrent requests cannot both
     // expire the old token and create two active ones.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)::text AS locked`;
@@ -61,6 +72,7 @@ router.post("/generate", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(a
   });
 
   // The raw token is returned only here; the database keeps its SHA-256 hash.
+  notifyRequestsChanged();
   res.set("Cache-Control", "no-store");
   res.status(201).json({ session: { ...result.session, token: result.plainToken } });
 }));
@@ -69,7 +81,20 @@ router.post("/generate", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(a
 // request form, without consuming it.
 router.post("/validate", requireAuth, requireRole("SISWA", "STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
   const { token } = z.object({ token: z.string().trim().min(1).max(128) }).parse(req.body);
-  await resolveActiveQrSession(prisma, token);
+  const todayMenu = await prisma.dailyMenu.findFirst({
+    where: { date: todayDate(), deletedAt: null },
+    select: { logisticsStatus: true },
+  });
+  if (!todayMenu) throw new AppError(404, "Today's menu is not available yet.");
+  assertTransactionsOpen(todayMenu.logisticsStatus);
+
+  const session = await resolveActiveQrSession(prisma, token);
+  const sessionMenu = await prisma.dailyMenu.findFirst({
+    where: { date: session.date, deletedAt: null },
+    select: { logisticsStatus: true },
+  });
+  if (!sessionMenu) throw new AppError(404, "No menu was found for the QR session date.");
+  assertTransactionsOpen(sessionMenu.logisticsStatus);
   res.set("Cache-Control", "no-store");
   res.json({ valid: true });
 }));

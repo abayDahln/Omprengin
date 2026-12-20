@@ -33,12 +33,14 @@ export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   PENDING: "Menunggu",
   APPROVED: "Disetujui",
   REJECTED: "Ditolak",
+  EXPIRED: "Kedaluwarsa",
 };
 
 export const REQUEST_STATUS_TONES: Record<RequestStatus, string> = {
   PENDING: "bg-amber-50 text-amber-800 border-amber-200",
   APPROVED: "bg-emerald-50 text-emerald-800 border-emerald-200",
   REJECTED: "bg-red-50 text-red-700 border-red-200",
+  EXPIRED: "bg-slate-50 text-slate-700 border-slate-200",
 };
 
 export const REQUEST_TYPE_LABELS: Record<RequestType, string> = {

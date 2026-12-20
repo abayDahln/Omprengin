@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,7 @@ import { PageFallback } from "./PageFallback";
 import { useAuth } from "../features/auth/auth-context";
 import { ROLE_LABEL } from "../features/auth/role-home";
 import { MOBILE_NAV_ITEMS, NAV_ITEMS, SCAN_ACTION, type NavItem } from "../features/navigation/nav-items";
-import { listStaffRequests } from "../features/requests/api";
-import { jakartaToday } from "../lib/dates";
+import { streamPendingCount } from "../features/requests/api";
 import { cn } from "@/lib/utils";
 
 function initials(name: string): string {
@@ -23,7 +22,22 @@ function initials(name: string): string {
     .join("");
 }
 
-function DesktopNav({ item }: { item: NavItem }) {
+function RequestBadge({ count, className }: { count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={cn(
+        "grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground",
+        className,
+      )}
+      aria-label={count > 99 ? "Lebih dari 99 request menunggu" : `${count} request menunggu`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+function DesktopNav({ item, badge = 0 }: { item: NavItem; badge?: number }) {
   return (
     <NavLink
       to={item.to}
@@ -38,7 +52,8 @@ function DesktopNav({ item }: { item: NavItem }) {
       }
     >
       <Icon name={item.icon} className="size-4.5" />
-      {item.label}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      <RequestBadge count={badge} />
     </NavLink>
   );
 }
@@ -63,11 +78,7 @@ function MobileTab({ item, badge = 0 }: { item: NavItem; badge?: number }) {
             >
               <Icon name={item.icon} className={cn("size-5", isActive ? "stroke-[2.4]" : "")} />
             </span>
-            {badge > 0 ? (
-              <span className="absolute -top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground">
-                {badge > 99 ? "99+" : badge}
-              </span>
-            ) : null}
+            <RequestBadge count={badge} className="absolute -top-1 right-1" />
           </span>
           <span className={cn("max-w-full truncate", isActive ? "text-on-surface" : "text-on-surface-variant")}>
             {item.label}
@@ -80,29 +91,39 @@ function MobileTab({ item, badge = 0 }: { item: NavItem; badge?: number }) {
 
 export function RoleShell() {
   const { session, logout } = useAuth();
-  const location = useLocation();
   const role = session?.user.role;
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
     if (role !== "STAFF_SEKOLAH") return;
-    let active = true;
-    const load = () => {
-      listStaffRequests({ status: "PENDING", date: jakartaToday(), limit: 100 })
-        .then((requests) => {
-          if (active) setPendingCount(requests.length);
-        })
-        .catch(() => {
-          // Keep the last known count; the next tick can recover.
-        });
+
+    const controller = new AbortController();
+    let stopped = false;
+    let retryTimer: number | undefined;
+
+    const connect = async () => {
+      if (stopped || controller.signal.aborted) return;
+      try {
+        await streamPendingCount((count) => {
+          if (!stopped) setPendingCount(count);
+        }, controller.signal);
+      } catch {
+        // Reconnect below; the badge keeps its last value in the meantime.
+      }
+      if (stopped || controller.signal.aborted) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
+        void connect();
+      }, 2000);
     };
-    void load();
-    const timer = window.setInterval(load, 30000);
+
+    void connect();
     return () => {
-      active = false;
-      window.clearInterval(timer);
+      stopped = true;
+      controller.abort();
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [role, location.pathname]);
+  }, [role, session?.token]);
 
   if (!session) return null;
   const { user } = session;
@@ -136,7 +157,7 @@ export function RoleShell() {
 
         <nav className="flex-1 space-y-1.5 px-3 py-1" aria-label="Navigasi utama">
           {items.map((item) => (
-            <DesktopNav key={item.to} item={item} />
+            <DesktopNav key={item.to} item={item} badge={badgeFor(item)} />
           ))}
         </nav>
 

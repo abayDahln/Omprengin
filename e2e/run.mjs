@@ -45,6 +45,7 @@ let studentId = null;
 let staffId = null;
 let menuId = null;
 let menuOwned = false;
+let originalMenuStatus = null;
 let fatal = false;
 
 function check(name, ok, detail) {
@@ -313,7 +314,7 @@ async function testAdmin() {
   await page.waitFor("document.body.innerText.includes('Dapur hari ini')", "admin home");
   check("admin home renders", true);
 
-  await page.nav(APP + "/admin/menu", "document.body.innerText.includes('Tambah menu hari ini')", "admin menu list");
+  await page.nav(APP + "/admin/menu", "document.body.innerText.includes('Tambah menu')", "admin menu list");
   check("admin menu list renders", true);
 
   await page.nav(APP + "/admin/menu/edit", "document.body.innerText.includes('Tambah/Edit menu')", "admin menu editor");
@@ -333,29 +334,35 @@ async function testAdmin() {
     check("admin menu page shows existing menu", true);
   }
 
-  // Change to a status that differs from the current one, then put it back so the
-  // developer's own menu data is left exactly as it was found.
-  const logisticsLabels = {
-    no_activity: "Belum aktif",
-    cooking: "Sedang dimasak",
-    in_transit: "Dalam perjalanan",
-    arrived: "Sudah sampai",
-    containers_returned: "Sudah dikembalikan",
-  };
+  // Keep today's menu in transit first: the admin advances it through the UI, and
+  // pickup/return stays closed until it reaches arrived. The original status is
+  // restored in cleanup.
   const adminToken = (await apiLogin(ADMIN, PASSWORD)).token;
   const todayMenu = await api("/menus?date=" + TODAY, { token: adminToken });
-  const originalStatus = todayMenu.menu.logisticsStatus;
-  const targetStatus = originalStatus === "arrived" ? "cooking" : "arrived";
-
-  await page.nav(APP + "/admin", "document.body.innerText.includes('Status MBG')", "admin status card");
-  await page.clickButton(logisticsLabels[targetStatus]);
-  await page.waitFor("document.body.innerText.includes('Status MBG diperbarui.')", "status update notice");
-  check("admin updates MBG status", true);
+  originalMenuStatus = todayMenu.menu.logisticsStatus;
   await api("/menus/" + todayMenu.menu.id + "/logistics", {
     method: "PATCH",
     token: adminToken,
-    body: { logistics_status: originalStatus },
+    body: { logistics_status: "in_transit" },
   });
+
+  const closedStaff = await apiLogin(STAFF, PASSWORD);
+  const closedResponse = await fetch(API + "/qr/generate", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + closedStaff.token, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const closedText = await closedResponse.text();
+  check(
+    "QR generation is closed before MBG arrives",
+    closedResponse.status === 409 && /transactions are closed/i.test(closedText),
+    closedResponse.status + " " + closedText.slice(0, 120),
+  );
+
+  await page.nav(APP + "/admin", "document.body.innerText.includes('Status MBG')", "admin status card");
+  await page.clickButton("Sudah sampai");
+  await page.waitFor("document.body.innerText.includes('Status MBG diperbarui.')", "status update notice");
+  check("admin updates MBG status", true);
 
   await page.nav(APP + "/admin/menu/edit", "document.body.innerText.includes('Tambah/Edit menu')", "admin menu draft");
   await page.setValue("#menu-item-0", "Draft makanan");
@@ -387,8 +394,10 @@ async function testStaff() {
   check("staff generates QR", token.length === 6, "token length " + token.length);
 
   await page.nav(APP + "/staff/qr?tab=scan", "document.body.innerText.includes('Pindai QR')", "staff scan tab");
-  await page.waitFor("!!document.querySelector('#student-search')", "student picker loaded");
+  await page.waitFor("!!document.querySelector('#qr-token')", "staff scan token input");
   await page.setValue("#qr-token", token);
+  await page.clickButton("Lanjut");
+  await page.waitFor("location.pathname === '/staff/request' && !!document.querySelector('#student-search')", "student picker loaded");
   await page.setValue("#student-search", STUDENT_NAME);
   // The picker is a shadcn/Radix Select: open the trigger, then click the rendered option.
   await page.waitFor("!!document.querySelector('#requester-student')", "student picker ready");
@@ -412,6 +421,12 @@ async function testStaff() {
   await page.waitFor("document.body.innerText.includes('terkirim')", "staff scan notice");
   check("staff scans for student", true);
 
+  await page.waitFor(
+    "(() => { const badge = document.querySelector('aside a[href=\"/staff/requests\"] span[aria-label]'); return badge && badge.textContent.trim() === '1'; })()",
+    "desktop request badge",
+  );
+  check("desktop nav shows realtime pending badge", true);
+
   await page.nav(APP + "/staff/requests", "document.body.innerText.includes('Antrean request')", "staff requests");
   await page.waitFor("document.body.innerText.includes(" + JSON.stringify(STUDENT_NAME) + ")", "pending request row");
   const clicked = await page.eval("(() => {"
@@ -426,9 +441,21 @@ async function testStaff() {
   await page.waitFor("document.body.innerText.includes('Request disetujui.')", "approve notice");
   check("staff approves request", true);
 
-  await page.nav(APP + "/staff/recap", "document.body.innerText.includes('Rekap harian')", "staff recap");
-  await page.waitFor("document.body.innerText.includes(" + JSON.stringify(CLASS_NAME) + ")", "recap class row");
-  check("staff recap lists the class", true);
+  await page.waitFor(
+    "!document.querySelector('aside a[href=\"/staff/requests\"] span[aria-label]')",
+    "desktop badge cleared",
+  );
+  check("desktop nav clears the badge after approval", true);
+
+  await page.nav(APP + "/staff", "document.body.innerText.includes('Rekap hari ini')", "staff recap summary");
+  await page.waitFor("document.body.innerText.includes('Selisih')", "recap summary metrics");
+  check("staff recap summary shows on home", true);
+  const staffNav = await page.eval(
+    "(() => { const links = [...document.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));"
+    + " const mobile = [...document.querySelectorAll('nav[aria-label=\"Navigasi bawah\"] a')].map((a) => a.getAttribute('href'));"
+    + " return { noRecap: !links.includes('/staff/recap'), profileLast: mobile[mobile.length - 1] === '/staff/profil' && document.querySelector('a[href=\"/staff/profil\"]') !== null }; })()",
+  );
+  check("staff nav has profile last and no recap", staffNav.noRecap && staffNav.profileLast, JSON.stringify(staffNav));
 
   // The token above is single-use and was consumed by the staff scan. Generate a
   // fresh one for the student flow.
@@ -444,7 +471,13 @@ async function testStudent(token) {
   check("student home renders", true);
 
   await page.nav(APP + "/siswa/scan", "document.body.innerText.includes('Scan QR')", "student scan page");
+  await page.waitFor("!!document.querySelector('#student-qr-token')", "student scan token input");
   await page.setValue("#student-qr-token", token);
+  await page.clickButton("Lanjut");
+  await page.waitFor(
+    "location.pathname === '/siswa/scan/request' && (() => { const b = document.querySelector('form button[type=submit]'); return b && !b.disabled; })()",
+    "student request form ready",
+  );
   await page.eval("document.querySelector('form').requestSubmit(); true");
   await page.waitFor("document.body.innerText.includes('terkirim')", "student request notice");
   check("student submits request", true);
@@ -527,8 +560,15 @@ async function cleanup() {
     await prisma.class.deleteMany({ where: { id: classId } });
     if (menuOwned && menuId) {
       await prisma.dailyMenu.deleteMany({ where: { id: menuId } });
+    } else if (menuId && originalMenuStatus) {
+      const admin = await apiLogin(ADMIN, PASSWORD);
+      await api("/menus/" + menuId + "/logistics", {
+        method: "PATCH",
+        token: admin.token,
+        body: { logistics_status: originalMenuStatus },
+      });
     }
-    console.log("cleanup: removed E2E class, student, requests, QR sessions" + (menuOwned ? ", and menu" : ""));
+    console.log("cleanup: removed E2E class, student, requests, QR sessions" + (menuOwned ? ", and menu" : ", and restored today's MBG status"));
   } catch (error) {
     console.log("cleanup warning: " + (error instanceof Error ? error.message : String(error)));
   }

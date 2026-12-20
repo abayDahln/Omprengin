@@ -25,6 +25,7 @@ import { StatusBadge } from "../distributions/StatusBadge";
 import { MenuCard } from "../menu/MenuCard";
 import { LogisticsStepper } from "../menu/LogisticsStepper";
 import { fetchTodayMenu } from "../menu/api";
+import { transactionsOpen } from "../menu/transaction-window";
 import { listClassRequests, listMyRequests } from "../requests/api";
 import { RequestStatusBadge } from "../requests/RequestStatusBadge";
 
@@ -254,16 +255,6 @@ export function StudentHomePage() {
     }
 
     if (!distribution) {
-      if (pendingPickup) {
-        return {
-          title: "Menunggu persetujuan pengambilan",
-          description: `Pengajuan ${pendingPickup.quantity} porsi untuk ${classInfo.name} sedang menunggu tinjauan Staff Sekolah.`,
-          action: { to: "/siswa/riwayat", label: "Lihat status pengajuan" },
-          tone: "amber",
-          retryClass: false,
-        };
-      }
-
       if (menuState.status === "loading") {
         return {
           title: "Memuat kondisi MBG…",
@@ -315,6 +306,15 @@ export function StudentHomePage() {
       }
 
       if (menu.logisticsStatus === "arrived") {
+        if (pendingPickup) {
+          return {
+            title: "Menunggu persetujuan pengambilan",
+            description: `Pengajuan ${pendingPickup.quantity} porsi untuk ${classInfo.name} sedang menunggu tinjauan Staff Sekolah.`,
+            action: { to: "/siswa/riwayat", label: "Lihat status pengajuan" },
+            tone: "amber",
+            retryClass: false,
+          };
+        }
         return {
           title: "MBG sudah sampai di sekolah",
           description: "Kelasmu belum mengambil ompreng.",
@@ -344,6 +344,36 @@ export function StudentHomePage() {
     }
 
     if (outstanding > 0) {
+      if (menuState.status === "loading") {
+        return {
+          title: "Memuat kondisi MBG…",
+          description: "Tunggu beberapa saat.",
+          action: null,
+          tone: "neutral",
+          retryClass: false,
+        };
+      }
+
+      if (menuState.status === "error") {
+        return {
+          title: "Status MBG belum tersedia",
+          description: "Coba lagi nanti.",
+          action: null,
+          tone: "destructive",
+          retryClass: false,
+        };
+      }
+
+      if (!transactionsOpen(menu)) {
+        return {
+          title: "Transaksi ditutup",
+          description: menu ? "Hanya bisa saat MBG sudah sampai." : "Menu belum tersedia.",
+          action: null,
+          tone: "neutral",
+          retryClass: false,
+        };
+      }
+
       if (pendingReturn) {
         return {
           title: "Menunggu persetujuan pengembalian",

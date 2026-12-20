@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "../../components/PageHeader";
-import { AppAlert } from "../../components/feedback";
+import { AppAlert, ErrorState, LoadingState } from "../../components/feedback";
 import { FormField } from "../../components/FormField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +21,12 @@ import { REQUEST_TYPE_LABELS } from "../../lib/labels";
 import type { RequestType, StaffMember, Student } from "../../lib/types";
 import { useAuth } from "../auth/auth-context";
 import { listStudents } from "../classes/api";
+import {
+  TRANSACTIONS_CLOSED_MESSAGE,
+  transactionsClosedMessage,
+  transactionsOpen,
+} from "../menu/transaction-window";
+import { useTodayMenu } from "../menu/useTodayMenu";
 import { createRequest } from "../requests/api";
 import { listStaff } from "../staff/api";
 
@@ -52,6 +58,7 @@ export function StaffRequestPage() {
   const [requesterId, setRequesterId] = useState<number | "">("");
   const [quantity, setQuantity] = useState("1");
   const [submitting, setSubmitting] = useState(false);
+  const { state: menuState, reload: reloadMenu } = useTodayMenu();
 
   useEffect(() => {
     if (!qrToken) navigate("/staff/qr?tab=scan", { replace: true });
@@ -122,7 +129,9 @@ export function StaffRequestPage() {
       if (caught.status === 403) return "Penerima tidak diizinkan.";
       if (caught.status === 404) return "Penerima atau menu tidak ditemukan.";
       if (caught.status === 409) {
-        return caught.message.toLowerCase().includes("already waiting")
+        const message = caught.message.toLowerCase();
+        if (message.includes("transactions are closed")) return TRANSACTIONS_CLOSED_MESSAGE;
+        return message.includes("already waiting")
           ? "Request untuk QR ini masih menunggu persetujuan."
           : "Request tidak bisa dikirim. Coba lagi.";
       }
@@ -177,7 +186,14 @@ export function StaffRequestPage() {
         actions={<Button asChild variant="ghost" size="sm"><Link to="/staff/qr?tab=scan">Kembali ke scan</Link></Button>}
       />
 
-      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+      {menuState.status === "loading" ? (
+        <LoadingState label="Memuat status MBG…" />
+      ) : menuState.status === "error" ? (
+        <ErrorState message={menuState.message ?? "Status MBG gagal dimuat."} onRetry={reloadMenu} />
+      ) : !transactionsOpen(menuState.menu) ? (
+        <AppAlert tone="info">{transactionsClosedMessage(menuState.menu)}</AppAlert>
+      ) : (
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Jenis request</CardTitle>
@@ -312,10 +328,11 @@ export function StaffRequestPage() {
           </CardContent>
         </Card>
 
-        <Button type="submit" className="w-full" loading={submitting} disabled={!receiverReady || requesterId === ""}>
-          {submitting ? "Mengirim…" : "Kirim request"}
-        </Button>
-      </form>
+          <Button type="submit" className="w-full" loading={submitting} disabled={!receiverReady || requesterId === ""}>
+            {submitting ? "Mengirim…" : "Kirim request"}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

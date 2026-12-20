@@ -3,6 +3,8 @@ import { AppError } from "../../utils/errors.js";
 import { jakartaStartOfDay, jakartaToday, parseDateOnly } from "../../utils/date.js";
 import { LOGISTICS_STATUS, serializeMenu } from "../../utils/domain.js";
 import { removeMenuImage, saveMenuImage } from "../../utils/menu-images.js";
+import { notifyRequestsChanged } from "../request/request-events.js";
+import { closeTransactions } from "./transaction-window.js";
 
 const MENU_FIELDS = {
   id: true, date: true, menuItems: true, totalProduced: true, calories: true,
@@ -102,19 +104,29 @@ export async function upsertMenu(input, userId) {
       update: { ...values, deletedAt: null, ...(logisticsStatus ? { logisticsStatus } : {}) },
       select: MENU_FIELDS,
     });
+    if (saved.logisticsStatus !== "ARRIVED") await closeTransactions(tx, date);
     return { menu: saved, previousImage: previous?.imageUrl };
   });
+  if (menu.logisticsStatus !== "ARRIVED") notifyRequestsChanged();
   if (previousImage !== menu.imageUrl) await removeMenuImage(previousImage);
   return serializeMenu(menu);
 }
 
 export async function updateMenuLogistics(id, status) {
-  // A missing row surfaces as Prisma P2025, which the error handler maps to 404.
-  const menu = await prisma.dailyMenu.update({
-    where: { id },
-    data: { logisticsStatus: LOGISTICS_STATUS[status] },
-    select: MENU_FIELDS,
+  const next = LOGISTICS_STATUS[status];
+  const menu = await prisma.$transaction(async (tx) => {
+    // Lock the menu row first, matching the approve/create transaction order.
+    // A missing row surfaces as Prisma P2025, which the error handler maps to 404.
+    await tx.$queryRaw`SELECT id FROM daily_menus WHERE id = ${id} FOR UPDATE`;
+    const updated = await tx.dailyMenu.update({
+      where: { id },
+      data: { logisticsStatus: next },
+      select: MENU_FIELDS,
+    });
+    if (next !== "ARRIVED") await closeTransactions(tx, updated.date);
+    return updated;
   });
+  if (next !== "ARRIVED") notifyRequestsChanged();
   return serializeMenu(menu);
 }
 

@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { ErrorState, LoadingState } from "../../components/feedback";
 import { SafeUntilCountdown } from "../../components/SafeUntilCountdown";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateLong, jakartaToday } from "../../lib/dates";
 import { errorMessage } from "../../lib/http";
@@ -104,9 +103,6 @@ export function StaffHomePage() {
       <Card className="gap-0 py-0">
         <CardHeader className="flex! items-center justify-between px-4 py-3">
           <CardTitle className="text-base">Kondisi MBG</CardTitle>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/staff/recap">Lihat rekap</Link>
-          </Button>
         </CardHeader>
         <CardContent className="space-y-3 px-4 pb-4">
           {menuState.status === "loading" ? (
@@ -130,9 +126,6 @@ export function StaffHomePage() {
       <Card className="gap-0 py-0">
         <CardHeader className="flex! items-center justify-between px-4 py-3">
           <CardTitle className="text-base">Rekap hari ini</CardTitle>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/staff/recap">Buka rekap</Link>
-          </Button>
         </CardHeader>
         <CardContent className="space-y-3 px-4 pb-4">
           {recapState.status === "loading" ? (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "../../components/PageHeader";
-import { ErrorState, LoadingState } from "../../components/feedback";
+import { AppAlert, ErrorState, LoadingState } from "../../components/feedback";
 import { FormField } from "../../components/FormField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,6 +26,12 @@ import { formatDateTime, jakartaToday } from "../../lib/dates";
 import { ApiError, errorMessage } from "../../lib/http";
 import { REQUEST_STATUS_LABELS, REQUEST_TYPE_LABELS } from "../../lib/labels";
 import type { DistributionRequest, RequestStatus, RequestType } from "../../lib/types";
+import {
+  TRANSACTIONS_CLOSED_MESSAGE,
+  transactionsClosedMessage,
+  transactionsOpen,
+} from "../menu/transaction-window";
+import { useTodayMenu } from "../menu/useTodayMenu";
 import { approveRequest, listStaffRequests, rejectRequest } from "./api";
 import { RequestStatusBadge } from "./RequestStatusBadge";
 
@@ -36,6 +42,7 @@ const STATUS_FILTERS: { value: RequestStatus | ""; label: string }[] = [
   { value: "PENDING", label: "Menunggu" },
   { value: "APPROVED", label: "Disetujui" },
   { value: "REJECTED", label: "Ditolak" },
+  { value: "EXPIRED", label: "Kedaluwarsa" },
 ];
 
 function translateActionError(caught: unknown): string {
@@ -44,6 +51,8 @@ function translateActionError(caught: unknown): string {
   if (caught.status === 404) return "Request tidak ditemukan.";
   if (caught.status === 409) {
     const message = caught.message.toLowerCase();
+    if (message.includes("transactions are closed")) return TRANSACTIONS_CLOSED_MESSAGE;
+    if (message.includes("expired")) return "Request sudah kedaluwarsa.";
     if (message.includes("daily mbg total")) return "Total MBG harian sudah tercapai.";
     if (message.includes("capacity")) return "Melebihi kapasitas kelas.";
     if (message.includes("return quantity")) return "Jumlah pengembalian melebihi jumlah yang diambil.";
@@ -64,6 +73,7 @@ export function StaffRequestsPage() {
   const [actionId, setActionId] = useState<number | null>(null);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [reason, setReason] = useState("");
+  const { state: menuState } = useTodayMenu();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,6 +124,7 @@ export function StaffRequestsPage() {
       refresh();
     } catch (caught) {
       toast.error(translateActionError(caught));
+      refresh();
     } finally {
       setActionId(null);
     }
@@ -134,12 +145,16 @@ export function StaffRequestsPage() {
       refresh();
     } catch (caught) {
       toast.error(translateActionError(caught));
+      refresh();
     } finally {
       setActionId(null);
     }
   }
 
   const requests = state.requests;
+  const transactionsClosedToday = date === jakartaToday()
+    && menuState.status === "ready"
+    && !transactionsOpen(menuState.menu);
 
   return (
     <div className="space-y-4">
@@ -147,9 +162,16 @@ export function StaffRequestsPage() {
 
       <div className="space-y-3">
         <Tabs value={status} onValueChange={changeStatus} aria-label="Filter status request">
-          <TabsList variant="line" className="h-10 w-full justify-start gap-1 border-b border-outline-variant p-0">
+          <TabsList
+            variant="line"
+            className="h-10 w-full justify-start gap-1 overflow-x-auto border-b border-outline-variant p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {STATUS_FILTERS.map((filter) => (
-              <TabsTrigger key={filter.value || "all"} value={filter.value} className="rounded-none px-2 text-xs sm:text-sm">
+              <TabsTrigger
+                key={filter.value || "all"}
+                value={filter.value}
+                className="flex-none shrink-0 rounded-none px-2 text-xs sm:text-sm"
+              >
                 {filter.label}
               </TabsTrigger>
             ))}
@@ -180,6 +202,10 @@ export function StaffRequestsPage() {
           </FormField>
         </div>
       </div>
+
+      {transactionsClosedToday ? (
+        <AppAlert tone="info">{transactionsClosedMessage(menuState.menu)}</AppAlert>
+      ) : null}
 
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium">Daftar request</h2>
@@ -245,7 +271,7 @@ export function StaffRequestsPage() {
                         size="sm"
                         onClick={() => void handleApprove(request.id)}
                         loading={busy && rejectingId !== request.id}
-                        disabled={actionId !== null && !busy}
+                        disabled={(actionId !== null && !busy) || transactionsClosedToday}
                       >
                         Setujui
                       </Button>

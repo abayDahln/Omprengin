@@ -756,6 +756,7 @@ paths:
         Students request for themselves. Staff can scan for a student or another staff member by sending requester_id.
         Staff cannot scan for themselves and cannot use their own QR code. A staff meal always has quantity 1.
         The request stays pending until the staff member who generated the QR approves or rejects it.
+        Pending requests expire automatically when their QR session expires or MBG is no longer arrived.
       security:
         - bearerAuth: []
       x-required-role: siswa_or_staff_sekolah
@@ -837,6 +838,48 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/DistributionRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/distribution-requests/pending-count:
+    get:
+      tags: [Distribution Requests]
+      summary: Count the staff member's pending requests today
+      security:
+        - bearerAuth: []
+      x-required-role: staff_sekolah
+      responses:
+        '200':
+          description: Pending count for requests created from this staff member's QR sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/distribution-requests/pending-count/stream:
+    get:
+      tags: [Distribution Requests]
+      summary: Stream the staff member's pending request count
+      description: >-
+        Server-sent events with one integer count per data frame. A frame is sent when the
+        queue changes and when a QR session expires, so the navigation badge stays current.
+      security:
+        - bearerAuth: []
+      x-required-role: staff_sekolah
+      responses:
+        '200':
+          description: Event stream of pending counts
+          content:
+            text/event-stream:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1015,7 +1058,7 @@ components:
       required: false
       schema:
         type: string
-        enum: [PENDING, APPROVED, REJECTED]
+        enum: [PENDING, APPROVED, REJECTED, EXPIRED]
     RequestType:
       in: query
       name: type
@@ -1199,7 +1242,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [PENDING, APPROVED, REJECTED]
+          enum: [PENDING, APPROVED, REJECTED, EXPIRED]
         reviewedById:
           type: integer
           nullable: true

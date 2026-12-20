@@ -43,6 +43,7 @@ enum DistributionRequestStatus {
   PENDING  @map("menunggu")
   APPROVED @map("disetujui")
   REJECTED @map("ditolak")
+  EXPIRED  @map("kedaluwarsa")
 
   @@map("distribution_request_status")
 }

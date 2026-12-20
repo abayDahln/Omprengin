@@ -15,7 +15,6 @@ const AdminMenuListPage = lazy(() => import("../features/menu/AdminMenuListPage"
 const MenuPage = lazy(() => import("../features/menu/MenuPage").then((m) => ({ default: m.MenuPage })));
 const ProfilePage = lazy(() => import("../features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const StaffHomePage = lazy(() => import("../features/staff/StaffHomePage").then((m) => ({ default: m.StaffHomePage })));
-const StaffRecapPage = lazy(() => import("../features/staff/StaffRecapPage").then((m) => ({ default: m.StaffRecapPage })));
 const StaffQrPage = lazy(() => import("../features/qr/StaffQrPage").then((m) => ({ default: m.StaffQrPage })));
 const StaffRequestPage = lazy(() => import("../features/qr/StaffRequestPage").then((m) => ({ default: m.StaffRequestPage })));
 const StaffRequestsPage = lazy(() => import("../features/requests/StaffRequestsPage").then((m) => ({ default: m.StaffRequestsPage })));
@@ -50,7 +49,6 @@ export function AppRouter() {
           <Route path="menu" element={<MenuDetailPage />} />
           <Route path="requests" element={<StaffRequestsPage />} />
           <Route path="classes" element={<StaffClassesPage />} />
-          <Route path="recap" element={<StaffRecapPage />} />
           <Route path="profil" element={<ProfilePage />} />
         </Route>
 

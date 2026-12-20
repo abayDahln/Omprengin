@@ -94,7 +94,7 @@ export interface Recap {
   distributions: Distribution[];
 }
 
-export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
 export type RequestType = "PICKUP" | "RETURN";
 
 export interface Student {
