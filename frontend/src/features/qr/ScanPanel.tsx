@@ -6,18 +6,29 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { QrScanner } from "./QrScanner";
+import { qrTokenErrorMessage, validateQrToken } from "./api";
 
 export function ScanPanel() {
   const navigate = useNavigate();
   const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
 
-  function continueWithToken(rawToken: string) {
-    const qrToken = rawToken.trim().toUpperCase();
-    if (qrToken.length < 4) {
-      toast.error("QR tidak valid. Coba pindai lagi.");
+  async function continueWithToken(rawToken: string) {
+    const qrToken = rawToken.trim();
+    if (checking) return;
+    if (!qrToken) {
+      toast.error("Masukkan token QR.");
       return;
     }
-    navigate("/staff/request", { state: { qrToken } });
+    setChecking(true);
+    try {
+      await validateQrToken(qrToken);
+      navigate("/staff/request", { state: { qrToken } });
+    } catch (caught) {
+      toast.error(qrTokenErrorMessage(caught));
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -32,19 +43,17 @@ export function ScanPanel() {
             type="text"
             value={token}
             onChange={(event) => setToken(event.target.value.toUpperCase())}
-            placeholder="Tempel token dari QR"
-            autoCapitalize="characters"
+            placeholder="Masukkan token"
+            autoComplete="off"
             spellCheck={false}
           />
         </FormField>
 
-        {token.trim().length >= 4 ? (
-          <Button type="button" className="w-full" onClick={() => continueWithToken(token)}>
+        <Button type="button" className="w-full" loading={checking} onClick={() => void continueWithToken(token)}>
             Lanjut
-          </Button>
-        ) : null}
+        </Button>
 
-        <QrScanner onDecode={continueWithToken} />
+        <QrScanner onDecode={(text) => void continueWithToken(text)} />
       </CardContent>
     </Card>
   );

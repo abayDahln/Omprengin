@@ -306,6 +306,7 @@ export function MenuPage() {
       setForm(formFromMenu(saved));
       clearDraft(date);
       toast.success("Menu berhasil disimpan.");
+      navigate("/admin/menu");
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
         toast.error("Total produksi tidak boleh lebih kecil dari jumlah yang sudah diambil pada tanggal itu.");

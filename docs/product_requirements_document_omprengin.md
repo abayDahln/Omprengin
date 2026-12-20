@@ -4,8 +4,8 @@
 
 * **Kompetisi:** Traspac Competition 2027 (Kategori Web/Mobile Apps)
 * **Penulis / Pengembang:** Abby Dahlan Havizh
-* **Versi Dokumen:** 1.8
-* **Tanggal Penyusunan:** 27 November 2026 (revisi 1.1–1.8: 29 November–7 Desember 2026)
+* **Versi Dokumen:** 1.9
+* **Tanggal Penyusunan:** 27 November 2026 (revisi 1.1–1.9: 29 November–18 Desember 2026)
 * **Tenggat Pengumpulan Lomba:** 30 Desember 2026
 
 ## 1. Ringkasan dan Latar Belakang Masalah
@@ -33,7 +33,7 @@ Distribusi ompreng di sekolah masih mengandalkan komunikasi lisan tanpa pencatat
 | Peran Pengguna | Cakupan Akses | Kebutuhan Utama & Tugas |
 | --- | --- | --- |
 | **Admin Dapur** | 1 sekolah & 1 dapur | Mengisi menu, foto, gizi, batas jam aman, total MBG, dan status logistik. Tidak bisa meminta atau menerima MBG. |
-| **Staff Sekolah** | Banyak akun staff | Mengelola kelas dan siswa (tanpa hapus), membuat QR sendiri, memindai untuk siswa/staff lain, menyetujui request untuk QR miliknya, melihat rekap, dan menutup hari. |
+| **Staff Sekolah** | Banyak akun staff | Mengelola kelas dan siswa (tanpa hapus), membuat QR sendiri, memindai untuk siswa/staff lain, menyetujui request untuk QR miliknya, dan melihat rekap. |
 | **Siswa** | 1 siswa, terhubung ke 1 kelas | Mengecek menu dan status MBG, meminta pengambilan/pengembalian untuk kelasnya, melihat status distribusi kelas, dan mengganti password sendiri. |
 
 Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas bersama.
@@ -42,7 +42,7 @@ Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas
 
 | Wajib Dikerjakan (In-Scope MVP) | Tidak Dikerjakan (Out-of-Scope) & Alasannya |
 | --- | --- |
-| • Autentikasi JWT dengan peran `admin_dapur`, `staff_sekolah`, dan `siswa` • Registrasi publik khusus siswa dengan username dan memilih kelas yang sudah ada • Email opsional ditambahkan atau diubah lewat profil • Login dengan username atau email • Manajemen kelas (nama + kapasitas harian, tanpa hapus) • Manajemen siswa (buat/lihat/ubah, tanpa hapus) • Input menu harian, foto, gizi, total MBG, dan batas jam layak makan • Status logistik menu • Generate QR per staff (Ambil & Kembali) • Request pengambilan/pengembalian dengan persetujuan staff pembuat QR • Hard cap total MBG harian • Makan staff 1 porsi • Pencatatan pengembalian dan deteksi selisih • Rekap dan tutup hari untuk Staff Sekolah | • **Tahun ajaran, kenaikan kelas, dan riwayat enrollment:** bukan bagian alur MBG harian. • **Registrasi publik staff/admin:** akun staff/admin dibuat lewat seed/perintah lokal. • **API pengelolaan akun staff:** akun staff dibuat lewat seed/`user:create`. • **Hapus siswa/kelas:** tidak diperlukan pada MVP. • **Integrasi RFID/NFC:** membutuhkan perangkat tambahan; QR kamera browser lebih murah. • **Aplikasi native:** PWA responsif cukup. • **Chat/notifikasi push:** status langsung terlihat di dasbor. • **Multi-sekolah/multi-dapur:** MVP satu sekolah, satu dapur. |
+| • Autentikasi JWT dengan peran `admin_dapur`, `staff_sekolah`, dan `siswa` • Registrasi publik khusus siswa dengan username dan memilih kelas yang sudah ada • Email opsional ditambahkan atau diubah lewat profil • Login dengan username atau email • Manajemen kelas (nama + kapasitas harian, tanpa hapus) • Manajemen siswa (buat/lihat/ubah, tanpa hapus) • Input menu harian, foto, gizi, total MBG, dan batas jam layak makan • Status logistik menu • Generate QR per staff (Ambil & Kembali) • Request pengambilan/pengembalian dengan persetujuan staff pembuat QR • Hard cap total MBG harian • Makan staff 1 porsi • Pencatatan pengembalian • Rekap untuk Staff Sekolah | • **Tahun ajaran, kenaikan kelas, dan riwayat enrollment:** bukan bagian alur MBG harian. • **Registrasi publik staff/admin:** akun staff/admin dibuat lewat seed/perintah lokal. • **API pengelolaan akun staff:** akun staff dibuat lewat seed/`user:create`. • **Hapus siswa/kelas:** tidak diperlukan pada MVP. • **Integrasi RFID/NFC:** membutuhkan perangkat tambahan; QR kamera browser lebih murah. • **Aplikasi native:** PWA responsif cukup. • **Chat/notifikasi push:** status langsung terlihat di dasbor. • **Multi-sekolah/multi-dapur:** MVP satu sekolah, satu dapur. |
 
 ## 4. Kebutuhan Fungsional (*Functional Requirements*)
 
@@ -72,7 +72,7 @@ Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas
 | **FR-10** | Batas Kapasitas Kelas & Staff | P0 | `student_capacity` menjadi batas maksimum ompreng kelas pada hari itu. Distribusi staff berkapasitas 1. Pengambilan ditutup setelah pengembalian dimulai. |
 | **FR-11** | Hard Cap Total MBG | P0 | Total pengambilan semua kelas + staff pada tanggal tersebut tidak boleh melebihi `total_produced`. Pengecekan dan penulisan berjalan dalam satu transaksi dengan lock pada baris menu dan distribusi sehingga persetujuan bersamaan tidak bisa melewati cap. |
 | **FR-12** | Pengembalian | P0 | Request pengembalian tidak boleh melebihi jumlah yang sudah diambil. Status `sebagian_dikembalikan` sampai jumlahnya sama, lalu `dikembalikan`. |
-| **FR-13** | Tutup Hari & Rekap | P1 | Staff Sekolah menutup hari; distribusi yang jumlah kembalinya kurang dari jumlah ambil ditandai **"Selisih"**. Rekap menampilkan total diambil, dikembalikan, dan belum kembali per kelas dan per staff. Pengembalian susulan yang melunasi tetap mengubah status menjadi `dikembalikan`. |
+| **FR-13** | Rekap Distribusi | P1 | Staff Sekolah dan Admin Dapur melihat rekap total diambil, dikembalikan, dan belum kembali per kelas dan per staff, difilter per tanggal. |
 
 ## 5. Arsitektur Teknis & Struktur Database
 
@@ -90,7 +90,7 @@ Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas
 3. **`daily_menus`**: `id` (PK), `created_by` (FK), `date` (unik), `menu_items` (array teks), `total_produced`, `calories`, `protein`, `carbohydrates`, `fat`, `fiber`, `safe_until`, `image_url`, `logistics_status`
 4. **`qr_sessions`**: `id` (PK), `generated_by` (FK staff), `date`, `type` (`pengambilan`/`pengembalian`), `qr_token` (hash SHA-256), `expires_at`
 5. **`distribution_requests`**: `id` (PK), `qr_session_id` (FK), `requester_id` (FK siswa/staff), `class_id` (FK, *null* untuk staff), `scanned_by_id` (FK), `quantity`, `status` (`menunggu`/`disetujui`/`ditolak`), `reviewed_by_id` (FK), `reviewed_at`, `rejection_reason`, `created_at`, `updated_at`
-6. **`distributions`**: `id` (PK), `class_id` (FK, *null* untuk staff), `user_id` (FK staff, *null* untuk kelas), `menu_id` (FK), `date`, `total_picked_up`, `total_returned`, `status` (`belum_diambil`, `sebagian`, `terpenuhi`, `sebagian_dikembalikan`, `dikembalikan`, `selisih`). Unik per `class_id` + `date` atau `user_id` + `date`; tepat satu pemilik; staff maksimum 1.
+6. **`distributions`**: `id` (PK), `class_id` (FK, *null* untuk staff), `user_id` (FK staff, *null* untuk kelas), `menu_id` (FK), `date`, `total_picked_up`, `total_returned`, `status` (`belum_diambil`, `sebagian`, `terpenuhi`, `sebagian_dikembalikan`, `dikembalikan`). Unik per `class_id` + `date` atau `user_id` + `date`; tepat satu pemilik; staff maksimum 1.
 7. **`distribution_logs`**: `id` (PK), `qr_session_id` (FK), `distribution_id` (FK), `user_id` (FK penerima), `request_id` (FK unik, *null* untuk data lama), `action_type` (`ambil`/`kembali`), `quantity` (> 0), `recorded_at`
 
 ### 5.3 API Contract Awal (REST API)
@@ -114,6 +114,7 @@ Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas
 | `POST` | `/api/menus` | Membuat/memperbarui menu | Admin Dapur |
 | `POST` | `/api/menus/:id/image` | Upload/ganti foto menu | Admin Dapur |
 | `DELETE` | `/api/menus/:id/image` | Menghapus foto menu | Admin Dapur |
+| `DELETE` | `/api/menus/:id` | Soft delete menu (disembunyikan, tetap tersimpan untuk riwayat) | Admin Dapur |
 | `PATCH` | `/api/menus/:id/logistics` | Memperbarui status logistik | Admin Dapur |
 | `POST` | `/api/qr/generate` | Membuat token QR milik staff | Staff Sekolah |
 | `POST` | `/api/distribution-requests` | Membuat request pengambilan/pengembalian | Siswa/Staff |
@@ -123,7 +124,6 @@ Siswa dalam satu kelas dapat bergantian menjadi perwakilan; tidak ada akun kelas
 | `POST` | `/api/distribution-requests/:id/reject` | Menolak request + alasan | Pembuat QR |
 | `GET` | `/api/distributions/my-class` | Status kapasitas & log kelas hari ini | Siswa |
 | `GET` | `/api/distributions/recap` | Rekapitulasi distribusi | Staff Sekolah |
-| `POST` | `/api/distributions/close-day` | Menutup hari & menandai selisih | Staff Sekolah |
 
 Kontrak lengkap tersedia di Swagger UI `/swagger` dan `backend/src/docs/openapi.yaml`.
 
@@ -134,11 +134,11 @@ Kontrak lengkap tersedia di Swagger UI `/swagger` dan `backend/src/docs/openapi.
 3. **Request (Siswa/Staff):** siswa memindai QR staff dan menginput jumlah. Staff juga dapat memindai untuk siswa atau staff lain. Staff tidak boleh memindai dirinya sendiri atau memakai QR sendiri.
 4. **Persetujuan (Staff Pembuat QR):** request masuk ke antrean staff pembuat QR. Staff menyetujui atau menolak. Persetujuan mengecek kapasitas kelas/staff dan hard cap total MBG.
 5. **Pengembalian:** staff membuat **QR Pengembalian**; alur request dan persetujuan sama.
-6. **Penutupan Hari (Staff Sekolah):** staff menekan **Tutup Hari**. Distribusi dengan pengembalian kurang ditandai **Selisih** dan tampil di rekap.
+6. **Rekap (Staff Sekolah):** staff membuka rekap untuk melihat total diambil, dikembalikan, dan belum kembali per kelas dan per staff.
 
 ## 7. Keamanan & Keandalan (Kebutuhan Non-Fungsional)
 
-* **Autentikasi:** login menerima satu `identifier` berisi username atau email. Email opsional dikelola sendiri oleh pengguna lewat `PATCH /api/auth/me`, bukan saat registrasi dan bukan oleh staff. JWT HS256 berlaku 8 jam; issuer, audience, dan algoritma diverifikasi. Data pengguna dan `token_version` dibaca ulang dari database pada setiap request. Ganti password atau logout menaikkan versi tersebut sehingga semua token lama langsung ditolak. Reset password siswa oleh staff juga mencabut token lama siswa.
+* **Autentikasi:** login menerima satu `identifier` berisi username atau email. Email opsional dikelola sendiri oleh pengguna lewat `PATCH /api/auth/me`, bukan saat registrasi dan bukan oleh staff. JWT HS256 berlaku sesuai `JWT_EXPIRES_IN` (default 30 hari); issuer, audience, dan algoritma diverifikasi. Data pengguna dan `token_version` dibaca ulang dari database pada setiap request. Ganti password atau logout menaikkan versi tersebut sehingga semua token lama langsung ditolak. Reset password siswa oleh staff juga mencabut token lama siswa.
 * **Password:** di-hash dengan `scrypt` bawaan Node.js (thread pool), panjang 8–128 karakter, dan hash lama di-upgrade otomatis saat login berhasil.
 * **Anti brute-force:** registrasi siswa dibatasi 100 akun per jam per IP; login dibatasi 10 percobaan gagal per 15 menit per kombinasi IP + username/email dan 50 percobaan gagal per 15 menit per IP; seluruh API memiliki batas umum per IP.
 * **Peran:** hanya `admin_dapur`, `staff_sekolah`, dan `siswa`; registrasi publik hanya membuat akun `siswa` dengan kelas yang sudah ada, sedangkan akun staff/admin dibuat lewat seed/perintah lokal.
@@ -160,3 +160,4 @@ Kontrak lengkap tersedia di Swagger UI `/swagger` dan `backend/src/docs/openapi.
 | 1.6 | 7 Desember 2026 | Registrasi publik khusus siswa dengan memilih kelas yang sudah ada; rate limit registrasi per IP. |
 | 1.7 | 7 Desember 2026 | Username menjadi identitas login utama; email opsional dan tetap bisa dipakai login; registrasi dan manajemen siswa diperbarui. |
 | 1.8 | 7 Desember 2026 | Registrasi tidak lagi meminta email; email hanya ditambahkan atau diubah lewat endpoint profil sendiri. |
+| 1.9 | 18 Desember 2026 | Hapus fitur tutup hari dan status selisih; hapus menu menjadi *soft delete* (data tetap tersimpan). |

@@ -7,10 +7,13 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//, "must use the postgres:// or postgresql:// protocol"),
   JWT_SECRET: z.string().min(32, "must be at least 32 characters long"),
+  // Login token lifetime. A short value means users get logged out mid-day; the MVP
+  // favors long-lived sessions (see JWT note in CLAUDE.md). Examples: 12h, 30d, 4w.
+  JWT_EXPIRES_IN: z.string().regex(/^\d+[smhdw]$/, "must be a duration like 12h, 30d, or 4w").default("30d"),
   HOST: z.string().default("localhost"),
   PORT: z.coerce.number().int().positive().default(5000),
   CORS_ORIGIN: z.string().optional(),
-  QR_SESSION_TTL_MINUTES: z.coerce.number().int().min(1).max(240).default(20),
+  QR_SESSION_TTL_MINUTES: z.coerce.number().int().min(1).max(240).default(3),
   // Number of reverse proxies in front of the app (for correct client IPs in rate limiting).
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   // Where uploaded files (menu images) are stored. Relative paths resolve from backend/.

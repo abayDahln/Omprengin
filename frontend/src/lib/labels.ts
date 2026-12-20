@@ -19,7 +19,6 @@ export const DISTRIBUTION_STATUS_LABELS: Record<DistributionStatus, string> = {
   FULFILLED: "Terpenuhi",
   PARTIALLY_RETURNED: "Sebagian kembali",
   RETURNED: "Dikembalikan",
-  DISCREPANCY: "Selisih",
 };
 
 export const DISTRIBUTION_STATUS_TONES: Record<DistributionStatus, string> = {
@@ -28,7 +27,6 @@ export const DISTRIBUTION_STATUS_TONES: Record<DistributionStatus, string> = {
   FULFILLED: "bg-sky-50 text-sky-800 border-sky-200",
   PARTIALLY_RETURNED: "bg-violet-50 text-violet-800 border-violet-200",
   RETURNED: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  DISCREPANCY: "bg-red-50 text-red-700 border-red-200",
 };
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {

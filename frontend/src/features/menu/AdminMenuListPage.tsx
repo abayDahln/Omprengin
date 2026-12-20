@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Utensils } from "lucide-react";
+import { Plus, Trash2, Utensils } from "lucide-react";
+import { toast } from "sonner";
 import { ErrorState, LoadingState } from "../../components/feedback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { formatDateLong, jakartaToday } from "../../lib/dates";
 import { assetUrl, errorMessage } from "../../lib/http";
 import { LOGISTICS_LABELS } from "../../lib/labels";
 import type { Menu } from "../../lib/types";
-import { listMenus } from "./api";
+import { listMenus, removeMenu } from "./api";
 
 type ListState =
   | { status: "loading" }
@@ -20,6 +31,8 @@ export function AdminMenuListPage() {
   const [dateFilter, setDateFilter] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [state, setState] = useState<ListState>({ status: "loading" });
+  const [deleteTarget, setDeleteTarget] = useState<Menu | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,6 +57,21 @@ export function AdminMenuListPage() {
   function retry() {
     setState({ status: "loading" });
     setReloadKey((key) => key + 1);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await removeMenu(deleteTarget.id);
+      toast.success("Menu dihapus.");
+      setDeleteTarget(null);
+      retry();
+    } catch (caught) {
+      toast.error(errorMessage(caught));
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -89,10 +117,10 @@ export function AdminMenuListPage() {
           ) : (
             <ul className="divide-y">
               {filtered.map((menu) => (
-                <li key={menu.id}>
+                <li key={menu.id} className="flex items-center gap-1">
                   <Link
                     to={`/admin/menu/edit?date=${menu.date.slice(0, 10)}`}
-                    className="flex items-center gap-3 py-3 transition-colors hover:bg-accent"
+                    className="flex min-w-0 flex-1 items-center gap-3 py-3 transition-colors hover:bg-accent"
                   >
                     {assetUrl(menu.imageUrl) ? (
                       <img
@@ -116,10 +144,44 @@ export function AdminMenuListPage() {
                       Edit
                     </span>
                   </Link>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Hapus menu ${menu.date.slice(0, 10)}`}
+                    onClick={() => setDeleteTarget(menu)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
+
+          <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Hapus menu?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Menu tanggal {deleteTarget ? formatDateLong(deleteTarget.date) : ""} akan disembunyikan dari
+                  daftar. Data distribusi yang sudah tercatat tetap tersimpan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-white hover:bg-destructive/90"
+                  disabled={deleting}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void confirmDelete();
+                  }}
+                >
+                  Ya, hapus
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </div>

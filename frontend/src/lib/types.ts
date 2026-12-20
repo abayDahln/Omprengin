@@ -58,8 +58,7 @@ export type DistributionStatus =
   | "PARTIAL"
   | "FULFILLED"
   | "PARTIALLY_RETURNED"
-  | "RETURNED"
-  | "DISCREPANCY";
+  | "RETURNED";
 
 export interface DistributionPerson {
   id: number;

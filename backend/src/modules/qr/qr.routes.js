@@ -1,10 +1,12 @@
 import { createHash, randomInt } from "node:crypto";
 import { Router } from "express";
+import { z } from "zod";
 import { prisma } from "../../config/database.js";
 import { env } from "../../config/env.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { AppError, asyncRoute } from "../../utils/errors.js";
 import { todayDate } from "../../utils/date.js";
+import { resolveActiveQrSession } from "./qr.service.js";
 
 const router = Router();
 
@@ -32,8 +34,12 @@ router.post("/generate", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(a
     // expire the old token and create two active ones.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)::text AS locked`;
     await tx.qrSession.updateMany({
+      where: { usedAt: null, expiresAt: { lte: now } },
+      data: { usedAt: now },
+    });
+    await tx.qrSession.updateMany({
       where: { generatedBy: req.user.id, date, usedAt: null, expiresAt: { gt: now } },
-      data: { expiresAt: now },
+      data: { expiresAt: now, usedAt: now },
     });
 
     // A short random token can collide with an active one; retry a few times.
@@ -57,6 +63,15 @@ router.post("/generate", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(a
   // The raw token is returned only here; the database keeps its SHA-256 hash.
   res.set("Cache-Control", "no-store");
   res.status(201).json({ session: { ...result.session, token: result.plainToken } });
+}));
+
+// Lets a scanner confirm a token exists and is still usable before filling in the
+// request form, without consuming it.
+router.post("/validate", requireAuth, requireRole("SISWA", "STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
+  const { token } = z.object({ token: z.string().trim().min(1).max(128) }).parse(req.body);
+  await resolveActiveQrSession(prisma, token);
+  res.set("Cache-Control", "no-store");
+  res.json({ valid: true });
 }));
 
 export default router;

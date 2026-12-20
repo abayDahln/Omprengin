@@ -16,6 +16,11 @@ export function LogisticsQuickAction({
   onUpdated: (menu: Menu) => void;
 }) {
   const [pending, setPending] = useState<LogisticsStatus | null>(null);
+  // Status is progressive: once the admin advances (or skips) ahead, the earlier
+  // steps are locked so the workflow cannot move backwards.
+  const currentIndex = menu
+    ? LOGISTICS_OPTIONS.findIndex((option) => option.value === menu.logisticsStatus)
+    : 0;
 
   async function changeStatus(status: LogisticsStatus) {
     if (!menu || status === menu.logisticsStatus || pending) return;
@@ -41,10 +46,11 @@ export function LogisticsQuickAction({
         {!menu ? <p className="text-sm text-muted-foreground">Menu belum dibuat.</p> : null}
 
         <div className="grid grid-cols-5 gap-2">
-          {LOGISTICS_OPTIONS.map((option) => {
+          {LOGISTICS_OPTIONS.map((option, index) => {
             const active = menu
               ? option.value === menu.logisticsStatus
               : option.value === "no_activity";
+            const passed = index < currentIndex;
             return (
               <Button
                 key={option.value}
@@ -52,7 +58,7 @@ export function LogisticsQuickAction({
                 size="sm"
                 variant={active ? "secondary" : "outline"}
                 loading={pending === option.value}
-                disabled={!menu || (pending !== null && pending !== option.value)}
+                disabled={!menu || passed || (pending !== null && pending !== option.value)}
                 className="h-auto w-full py-2 text-xs leading-tight whitespace-normal"
                 onClick={() => void changeStatus(option.value)}
               >

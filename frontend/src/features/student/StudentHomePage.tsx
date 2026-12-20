@@ -355,12 +355,9 @@ export function StudentHomePage() {
       }
       return {
         title: `${outstanding} ompreng belum kembali`,
-        description:
-          distribution.status === "DISCREPANCY"
-            ? "Tercatat sebagai selisih."
-            : "Kembalikan lewat QR pengembalian.",
+        description: "Kembalikan lewat QR pengembalian.",
         action: { to: "/siswa/scan", label: "Scan QR pengembalian" },
-        tone: distribution.status === "DISCREPANCY" ? "destructive" : "amber",
+        tone: "amber",
         retryClass: false,
       };
     }

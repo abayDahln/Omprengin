@@ -12,8 +12,8 @@ const MENU_FIELDS = {
 
 /** Admin editor loads one date at a time; 404 means "no menu yet" for that date. */
 export async function getMenuByDate(dateInput) {
-  const menu = await prisma.dailyMenu.findUnique({
-    where: { date: parseDateOnly(dateInput) },
+  const menu = await prisma.dailyMenu.findFirst({
+    where: { date: parseDateOnly(dateInput), deletedAt: null },
     select: MENU_FIELDS,
   });
   if (!menu) throw new AppError(404, "No menu exists for that date.");
@@ -21,8 +21,8 @@ export async function getMenuByDate(dateInput) {
 }
 
 export async function getTodayMenu() {
-  const menu = await prisma.dailyMenu.findUnique({
-    where: { date: parseDateOnly(jakartaToday()) },
+  const menu = await prisma.dailyMenu.findFirst({
+    where: { date: parseDateOnly(jakartaToday()), deletedAt: null },
     select: MENU_FIELDS,
   });
   if (!menu) throw new AppError(404, "Today's menu is not available yet.");
@@ -31,14 +31,17 @@ export async function getTodayMenu() {
 
 /** Menu history for the admin list, newest first. An empty range means every menu. */
 export async function listMenus({ from, to, limit }) {
-  const where = from || to
-    ? {
-        date: {
-          ...(from ? { gte: parseDateOnly(from) } : {}),
-          ...(to ? { lte: parseDateOnly(to) } : {}),
-        },
-      }
-    : {};
+  const where = {
+    deletedAt: null,
+    ...(from || to
+      ? {
+          date: {
+            ...(from ? { gte: parseDateOnly(from) } : {}),
+            ...(to ? { lte: parseDateOnly(to) } : {}),
+          },
+        }
+      : {}),
+  };
 
   const menus = await prisma.dailyMenu.findMany({
     where,
@@ -95,7 +98,8 @@ export async function upsertMenu(input, userId) {
       where: { date },
       // createdBy records the original author and is never overwritten on update.
       create: { ...values, createdBy: userId, date, logisticsStatus: logisticsStatus ?? "NO_ACTIVITY" },
-      update: { ...values, ...(logisticsStatus ? { logisticsStatus } : {}) },
+      // Re-saving a date restores a soft-deleted menu (deletedAt cleared).
+      update: { ...values, deletedAt: null, ...(logisticsStatus ? { logisticsStatus } : {}) },
       select: MENU_FIELDS,
     });
     return { menu: saved, previousImage: previous?.imageUrl };
@@ -139,32 +143,13 @@ export async function deleteMenuImage(id) {
 }
 
 /**
- * Deletes a menu only while it has no history. A menu with distributions or
- * requests is a record of what happened that day and must stay.
+ * Soft-deletes a menu: the row is kept as an audit record and only hidden from the
+ * app (today, editor, history). Saving the same date again restores it. The image
+ * file is kept so a restored menu still shows its photo.
  */
 export async function deleteMenu(id) {
-  const { imageUrl } = await prisma.$transaction(async (tx) => {
-    const [row] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE id = ${id} FOR UPDATE`;
-    if (!row) throw new AppError(404, "Menu not found.");
-    const menu = await tx.dailyMenu.findUnique({
-      where: { id },
-      select: { date: true, imageUrl: true },
-    });
-    if (!menu) throw new AppError(404, "Menu not found.");
-
-    const distributions = await tx.distribution.count({ where: { menuId: id } });
-    if (distributions > 0) {
-      throw new AppError(409, "This menu cannot be deleted because distributions already exist for its date.");
-    }
-    const requests = await tx.distributionRequest.count({ where: { qrSession: { date: menu.date } } });
-    if (requests > 0) {
-      throw new AppError(409, "This menu cannot be deleted because distribution requests already exist for its date.");
-    }
-
-    await tx.dailyMenu.delete({ where: { id } });
-    return { imageUrl: menu.imageUrl };
-  });
-  await removeMenuImage(imageUrl);
+  // A missing row surfaces as Prisma P2025, which the error handler maps to 404.
+  await prisma.dailyMenu.update({ where: { id }, data: { deletedAt: new Date() } });
 }
 
 async function setMenuImage(id, imageUrl) {

@@ -35,8 +35,6 @@ enum DistributionStatus {
   FULFILLED          @map("terpenuhi")
   PARTIALLY_RETURNED @map("sebagian_dikembalikan")
   RETURNED           @map("dikembalikan")
-  // Set only when a staff member closes the day with containers still missing.
-  DISCREPANCY        @map("selisih")
 
   @@map("distribution_status")
 }
@@ -112,6 +110,9 @@ model DailyMenu {
   safeUntil       DateTime        @map("safe_until") @db.Timestamptz(6)
   imageUrl        String?         @map("image_url") @db.Text
   logisticsStatus LogisticsStatus @default(NO_ACTIVITY) @map("logistics_status")
+  // Soft delete: set instead of removing the row, so history stays auditable. A menu
+  // saved again for the same date is restored (deletedAt cleared) by the upsert.
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
   creator         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   distributions   Distribution[]
 

@@ -137,11 +137,6 @@ export function MyQrPanel() {
           <Button type="button" onClick={() => void handleGenerate()} loading={generating} className="h-11 w-fit min-w-52 max-w-full rounded-lg px-6">
             {generating ? "Membuat QR…" : session ? "Buat ulang QR" : "Buat QR"}
           </Button>
-          {session ? (
-            <p className="text-center text-xs text-muted-foreground">
-              QR lama akan diganti. Token hanya bisa dipakai sekali.
-            </p>
-          ) : null}
         </div>
       </CardContent>
     </Card>

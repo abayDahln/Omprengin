@@ -220,10 +220,12 @@ export function StaffRequestsPage() {
                       <dt className="text-muted-foreground">Jumlah</dt>
                       <dd className="font-medium">{request.quantity} porsi</dd>
                     </div>
-                    <div>
-                      <dt className="text-muted-foreground">Dipindai oleh</dt>
-                      <dd className="font-medium">{request.scannedBy.name}</dd>
-                    </div>
+                    {request.scannedById !== request.requesterId ? (
+                      <div>
+                        <dt className="text-muted-foreground">Dipindai oleh</dt>
+                        <dd className="font-medium">{request.scannedBy.name}</dd>
+                      </div>
+                    ) : null}
                     <div>
                       <dt className="text-muted-foreground">Waktu</dt>
                       <dd className="font-medium">{formatDateTime(request.createdAt)}</dd>

@@ -10,7 +10,7 @@ export function issueToken(user) {
     ...JWT_OPTIONS,
     algorithm: "HS256",
     subject: String(user.id),
-    expiresIn: "8h",
+    expiresIn: env.JWT_EXPIRES_IN,
   });
 }
 

@@ -662,11 +662,11 @@ paths:
   /api/menus/{id}:
     delete:
       tags: [Menus]
-      summary: Delete a daily menu
+      summary: Soft-delete a daily menu
       description: >-
-        Admin Dapur only. Allowed only while the menu has no distributions and no distribution
-        requests for its date; otherwise the menu is a historical record and the request fails
-        with 409. The uploaded image, if any, is deleted too.
+        Admin Dapur only. Marks the menu as deleted instead of removing the row: it disappears
+        from today, the editor, and the history list, while its data and image are kept for
+        history. Saving the same date again restores it.
       security:
         - bearerAuth: []
       x-required-role: admin_dapur
@@ -681,31 +681,17 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
   /api/qr/generate:
     post:
       tags: [QR Sessions]
       summary: Create a pickup or return QR session
       description: >-
-        Staff Sekolah only. Each staff member has one active QR session per date and type.
+        Staff Sekolah only. Each staff member has one active QR session per date.
         Generating a new session expires only that staff member's previous active session.
-        The raw token is returned once and is used to create distribution requests.
+        The raw token is returned once, is single-use, and authorizes a distribution request.
       security:
         - bearerAuth: []
       x-required-role: staff_sekolah
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [type]
-              properties:
-                type:
-                  type: string
-                  enum: [PICKUP, RETURN]
-                  example: PICKUP
       responses:
         '201':
           description: Session created; the raw token is returned only in this response
@@ -716,6 +702,46 @@ paths:
                 properties:
                   session:
                     $ref: '#/components/schemas/QrSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/qr/validate:
+    post:
+      tags: [QR Sessions]
+      summary: Check that a QR token is still usable
+      description: >-
+        Students and staff only. Confirms the token matches an active (unused, unexpired) QR session
+        before the scanner opens the request form. The token is not consumed.
+      security:
+        - bearerAuth: []
+      x-required-role: siswa_or_staff_sekolah
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  example: BCDFGH
+      responses:
+        '200':
+          description: Token is valid and still usable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                    example: true
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1129,7 +1155,7 @@ components:
           type: integer
         status:
           type: string
-          enum: [NOT_PICKED_UP, PARTIAL, FULFILLED, PARTIALLY_RETURNED, RETURNED, DISCREPANCY]
+          enum: [NOT_PICKED_UP, PARTIAL, FULFILLED, PARTIALLY_RETURNED, RETURNED]
         class:
           nullable: true
           allOf:

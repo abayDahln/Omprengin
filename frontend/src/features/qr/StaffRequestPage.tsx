@@ -114,7 +114,11 @@ export function StaffRequestPage() {
 
   function requestErrorMessage(caught: unknown): string {
     if (caught instanceof ApiError) {
-      if (caught.status === 401) return "QR tidak valid atau kedaluwarsa. Minta QR baru ke pembuat QR.";
+      if (caught.status === 400) {
+        return caught.message.toLowerCase().includes("already been used")
+          ? "QR ini sudah pernah dipakai. Minta QR baru ke pembuat QR."
+          : "QR tidak valid atau sudah kedaluwarsa. Minta QR baru ke pembuat QR.";
+      }
       if (caught.status === 403) return "Penerima tidak diizinkan.";
       if (caught.status === 404) return "Penerima atau menu tidak ditemukan.";
       if (caught.status === 409) {

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { prisma } from "../../config/database.js";
 import { AppError } from "../../utils/errors.js";
+import { resolveActiveQrSession } from "../qr/qr.service.js";
 
 const REQUEST_INCLUDE = {
   requester: {
@@ -39,20 +39,6 @@ const DISTRIBUTION_INCLUDE = {
   },
 };
 
-async function validateSession(tx, rawToken) {
-  const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-  const session = await tx.qrSession.findFirst({
-    where: { qrToken: tokenHash, usedAt: null },
-    select: { id: true, date: true, generatedBy: true, expiresAt: true },
-  });
-  if (!session) {
-    const used = await tx.qrSession.findFirst({ where: { qrToken: tokenHash }, select: { id: true } });
-    throw new AppError(401, used ? "This QR token has already been used." : "The QR session is invalid.");
-  }
-  if (session.expiresAt <= new Date()) throw new AppError(401, "The QR session has expired.");
-  return session;
-}
-
 async function findRequester(tx, user, requesterId) {
   if (user.role === "SISWA") {
     if (requesterId !== undefined && requesterId !== user.id) {
@@ -83,7 +69,9 @@ async function findRequester(tx, user, requesterId) {
 
 export function createRequest(user, input) {
   return prisma.$transaction(async (tx) => {
-    const session = await validateSession(tx, input.qr_token);
+    // A token is only usable while it is both unused and not expired, so a scanned
+    // QR cannot be replayed after it has already authorized one request.
+    const session = await resolveActiveQrSession(tx, input.qr_token);
     const requester = await findRequester(tx, user, input.requester_id);
     if (!requester) throw new AppError(401, "The requester account was not found.");
 
@@ -104,18 +92,19 @@ export function createRequest(user, input) {
       throw new AppError(403, "Staff cannot use their own QR code. Ask another staff member to generate the QR.");
     }
 
-    const menu = await tx.dailyMenu.findUnique({
-      where: { date: session.date },
+    const menu = await tx.dailyMenu.findFirst({
+      where: { date: session.date, deletedAt: null },
       select: { id: true },
     });
     if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
 
-    // Single-use guard: only one concurrent submission can claim this token.
+    // Single-use guard: only one concurrent submission can claim this token, so a
+    // photographed or reused QR cannot authorize a second request.
     const claimed = await tx.qrSession.updateMany({
       where: { id: session.id, usedAt: null },
       data: { usedAt: new Date() },
     });
-    if (claimed.count === 0) throw new AppError(401, "This QR token has already been used.");
+    if (claimed.count === 0) throw new AppError(400, "This QR token has already been used.");
 
     let request;
     try {
@@ -315,9 +304,7 @@ export function approveRequest(user, id) {
         throw new AppError(409, "The return quantity cannot exceed the quantity picked up.");
       }
       const settled = totalReturned === distribution.totalPickedUp;
-      const status = settled
-        ? "RETURNED"
-        : distribution.status === "DISCREPANCY" ? "DISCREPANCY" : "PARTIALLY_RETURNED";
+      const status = settled ? "RETURNED" : "PARTIALLY_RETURNED";
 
       distribution = await tx.distribution.update({
         where: { id: distribution.id },

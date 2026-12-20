@@ -16,7 +16,8 @@ const router = Router();
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const createSchema = z.object({
-  qr_token: z.string().min(4).max(128),
+  // Opaque credential: validated against the stored hash, no client-side format assumed.
+  qr_token: z.string().trim().min(1).max(128),
   type: z.enum(["PICKUP", "RETURN"]),
   quantity: z.coerce.number().int().positive().max(10_000).default(1),
   requester_id: z.coerce.number().int().positive().optional(),

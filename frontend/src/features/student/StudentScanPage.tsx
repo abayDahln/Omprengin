@@ -9,24 +9,35 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "../auth/auth-context";
 import { QrScanner } from "../qr/QrScanner";
+import { qrTokenErrorMessage, validateQrToken } from "../qr/api";
 
 export function StudentScanPage() {
   const { session } = useAuth();
   const navigate = useNavigate();
   const classInfo = session?.user.class ?? null;
   const [token, setToken] = useState("");
+  const [checking, setChecking] = useState(false);
 
-  function continueWithToken(rawToken: string) {
-    const qrToken = rawToken.trim().toUpperCase();
-    if (qrToken.length < 4) {
-      toast.error("QR tidak valid. Coba pindai lagi.");
+  async function continueWithToken(rawToken: string) {
+    const qrToken = rawToken.trim();
+    if (checking) return;
+    if (!qrToken) {
+      toast.error("Masukkan token QR.");
       return;
     }
     if (!classInfo) {
       toast.error("Akun belum terhubung ke kelas. Hubungi Staff Sekolah.");
       return;
     }
-    navigate("/siswa/scan/request", { state: { qrToken } });
+    setChecking(true);
+    try {
+      await validateQrToken(qrToken);
+      navigate("/siswa/scan/request", { state: { qrToken } });
+    } catch (caught) {
+      toast.error(qrTokenErrorMessage(caught));
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -48,19 +59,17 @@ export function StudentScanPage() {
               type="text"
               value={token}
               onChange={(event) => setToken(event.target.value.toUpperCase())}
-              placeholder="Tempel token dari QR"
-              autoCapitalize="characters"
+              placeholder="Masukkan token"
+              autoComplete="off"
               spellCheck={false}
             />
           </FormField>
 
-          {token.trim().length >= 4 ? (
-            <Button type="button" className="w-full" onClick={() => continueWithToken(token)}>
+          <Button type="button" className="w-full" loading={checking} onClick={() => void continueWithToken(token)}>
               Lanjut
-            </Button>
-          ) : null}
+          </Button>
 
-          <QrScanner onDecode={continueWithToken} />
+          <QrScanner onDecode={(text) => void continueWithToken(text)} />
         </CardContent>
       </Card>
     </div>
