@@ -12,11 +12,10 @@ const SLIDE_MOTION =
   "transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
 /**
- * First-run intro shown before login. On mobile the photo sits above the copy
- * on the same warm paper surface; from `lg` up it becomes a split layout with
- * the photo on the left and the copy column on the right. Only the photos
- * slide; the copy updates in place. Arrow keys, Escape, swipe and the step
- * rail all navigate.
+ * First-run intro shown before login. On mobile the photo sits above the copy;
+ * from `lg` up it becomes a split layout with the photo on the left and the copy
+ * column on the right. Only the photos slide; the copy updates in place. Arrow
+ * keys, Escape, swipe and the step rail all navigate.
  */
 export function OnboardingPage() {
   const navigate = useNavigate();
@@ -78,7 +77,7 @@ export function OnboardingPage() {
 
   return (
     <div
-      className="flex h-dvh w-full touch-pan-y flex-col overflow-hidden bg-[#f7f4ee] text-[#1f1b16] lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(30rem,0.85fr)] lg:grid-rows-[minmax(0,1fr)]"
+      className="flex h-dvh w-full touch-pan-y flex-col overflow-hidden bg-white text-foreground lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(30rem,0.85fr)] lg:grid-rows-[minmax(0,1fr)]"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -97,13 +96,13 @@ export function OnboardingPage() {
                 key={item.key}
                 aria-hidden={slideIndex !== index}
                 inert={slideIndex !== index}
-                className="flex h-full w-full shrink-0 items-center justify-center bg-[#f7f4ee] px-4 py-2 lg:px-0 lg:py-10"
+                className="flex h-full w-full shrink-0 items-center justify-center bg-white px-4 py-2 lg:px-0 lg:py-10"
               >
                 <img
                   src={item.image}
                   alt={item.imageAlt}
                   draggable={false}
-                  className="h-full w-full object-contain mix-blend-multiply select-none"
+                  className="h-full w-full select-none object-contain"
                 />
               </div>
             ))}
@@ -122,7 +121,7 @@ export function OnboardingPage() {
                 return (
                   <Fragment key={item.key}>
                     {slideIndex > 0 ? (
-                      <span aria-hidden="true" className="mx-1 h-px w-5 bg-[#1f1b16]/15" />
+                      <span aria-hidden="true" className="mx-1 h-px w-5 bg-foreground/15" />
                     ) : null}
                     <button
                       type="button"
@@ -130,15 +129,15 @@ export function OnboardingPage() {
                       aria-current={active ? "step" : undefined}
                       aria-label={`Langkah ${slideIndex + 1}: ${item.step}`}
                       className={cn(
-                        "group inline-flex h-10 items-center gap-2 rounded-sm px-1 text-sm outline-none transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0754be]",
-                        active ? "font-medium text-[#1f1b16]" : "text-[#5e554a] hover:text-[#1f1b16]",
+                        "group inline-flex h-10 items-center gap-2 rounded-sm px-1 text-sm outline-none transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        active ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                       )}
                     >
                       <span
                         aria-hidden="true"
                         className={cn(
                           "size-2 rounded-full transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                          active ? "bg-[#0754be]" : "bg-[#1f1b16]/20 group-hover:bg-[#1f1b16]/40",
+                          active ? "bg-primary" : "bg-foreground/20 group-hover:bg-foreground/40",
                         )}
                       />
                       {item.step}
@@ -148,10 +147,10 @@ export function OnboardingPage() {
               })}
             </div>
 
-            <h1 className="mt-3 max-w-[30rem] text-balance font-display text-[34px] font-medium leading-[1.12] tracking-[-0.01em] sm:text-[38px] lg:mt-4 lg:min-h-[2.16em] lg:text-[46px] lg:leading-[1.08] lg:tracking-[-0.02em] xl:text-[50px]">
+            <h1 className="mt-3 max-w-[30rem] text-balance text-[34px] font-medium leading-[1.12] tracking-[-0.01em] sm:text-[38px] lg:mt-4 lg:text-[46px] lg:leading-[1.08] lg:tracking-[-0.02em] xl:text-[50px]">
               {slide.title}
             </h1>
-            <p className="mt-4 max-w-[30rem] text-[15px] leading-6 text-[#5e554a] lg:mt-5 lg:text-[17px] lg:leading-7">
+            <p className="mt-2 max-w-[30rem] text-[15px] leading-6 text-muted-foreground lg:mt-3 lg:text-[17px] lg:leading-7">
               {slide.description}
             </p>
           </div>
@@ -161,14 +160,14 @@ export function OnboardingPage() {
               type="button"
               variant="ghost"
               onClick={finish}
-              className="h-12 min-w-12 justify-start px-0 text-sm font-medium text-[#5e554a] transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-transparent hover:text-[#1f1b16] active:bg-transparent"
+              className="h-12 min-w-12 justify-start px-0 text-sm font-medium text-muted-foreground transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-transparent hover:text-foreground active:bg-transparent"
             >
               Lewati
             </Button>
             <Button
               type="button"
               onClick={next}
-              className="h-12 gap-2 rounded-[10px] bg-[#0754be] px-5 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#0443a0] active:scale-[0.98] active:bg-[#03377f] focus-visible:ring-[#0754be]/30 motion-reduce:active:scale-100"
+              className="h-12 gap-2 rounded-[10px] px-5 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] motion-reduce:active:scale-100"
             >
               {isLast ? (
                 "Mulai"
