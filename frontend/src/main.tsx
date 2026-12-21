@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader/opsz.css";
 import { AuthProvider } from "./features/auth/AuthProvider";
 import { MenuDraftProvider } from "./features/menu/menu-draft";
 import { ErrorBoundary } from "./components/ErrorBoundary";

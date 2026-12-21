@@ -1,8 +1,9 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "../../components/PageHeader";
 import { FormField } from "../../components/FormField";
+import { LogoutButton } from "../../components/LogoutButton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -36,7 +37,7 @@ function initials(name: string): string {
 }
 
 export function ProfilePage() {
-  const { session, updateUser, logout } = useAuth();
+  const { session, updateUser } = useAuth();
   const [form, setForm] = useState<ProfileForm>(() => ({
     name: session?.user.name ?? "",
     username: session?.user.username ?? "",
@@ -45,7 +46,6 @@ export function ProfilePage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -65,14 +65,12 @@ export function ProfilePage() {
   function startEdit() {
     setForm({ name: user.name, username: user.username, email: user.email ?? "" });
     setFieldErrors({});
-    setConfirmRemove(false);
     setEditing(true);
   }
 
   function cancelEdit() {
     setForm({ name: user.name, username: user.username, email: user.email ?? "" });
     setFieldErrors({});
-    setConfirmRemove(false);
     setEditing(false);
   }
 
@@ -123,7 +121,6 @@ export function ProfilePage() {
       }
     } finally {
       setSaving(false);
-      setConfirmRemove(false);
     }
   }
 
@@ -225,15 +222,28 @@ export function ProfilePage() {
                   {initials(user.name)}
                 </AvatarFallback>
               </Avatar>
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                disabled={uploadingAvatar || saving}
-                aria-label="Ubah foto profil"
-                className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full border bg-surface text-on-surface-variant shadow-sm transition-colors hover:bg-surface-container disabled:opacity-50"
-              >
-                <Pencil className="size-4" />
-              </button>
+              {editing ? (
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={uploadingAvatar || saving}
+                  aria-label="Ubah foto profil"
+                  className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full border bg-surface text-on-surface-variant shadow-sm transition-colors hover:bg-surface-container disabled:opacity-50"
+                >
+                  <Pencil className="size-4" />
+                </button>
+              ) : null}
+              {editing && user.avatarUrl ? (
+                <button
+                  type="button"
+                  onClick={() => void removeAvatar()}
+                  disabled={uploadingAvatar || saving}
+                  aria-label="Hapus foto profil"
+                  className="absolute bottom-0 left-0 grid size-8 place-items-center rounded-full border border-destructive/30 bg-surface text-destructive shadow-sm transition-colors hover:bg-destructive/10 disabled:opacity-50"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              ) : null}
               <Input
                 ref={avatarInputRef}
                 type="file"
@@ -247,16 +257,6 @@ export function ProfilePage() {
               <h2 className="text-xl font-medium">{user.name}</h2>
               <p className="text-sm text-muted-foreground">@{user.username}</p>
             </div>
-            {user.avatarUrl ? (
-              <button
-                type="button"
-                onClick={() => void removeAvatar()}
-                disabled={uploadingAvatar || saving}
-                className="text-xs text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
-              >
-                Hapus foto
-              </button>
-            ) : null}
           </div>
 
           {editing ? (
@@ -317,50 +317,14 @@ export function ProfilePage() {
                 />
               </FormField>
 
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button type="submit" loading={saving}>
-                  {saving ? "Menyimpan…" : "Simpan perubahan"}
-                </Button>
+              <div className="flex justify-end gap-2 pt-1">
                 <Button type="button" variant="ghost" onClick={cancelEdit} disabled={saving}>
                   Batal
                 </Button>
-
-                {user.email ? (
-                  confirmRemove ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        onClick={() => void patch({ email: null }, "Email dihapus.")}
-                        loading={saving}
-                      >
-                        Ya, hapus email
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setConfirmRemove(false)}
-                        disabled={saving}
-                      >
-                        Batal
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setConfirmRemove(true)}
-                      disabled={saving}
-                    >
-                      Hapus email
-                    </Button>
-                  )
-                ) : null}
+                <Button type="submit" loading={saving}>
+                  Simpan
+                </Button>
               </div>
-
-              {confirmRemove ? (
-                <p className="text-xs text-muted-foreground">Email akan dihapus.</p>
-              ) : null}
             </form>
           ) : (
             <dl className="grid gap-4 sm:grid-cols-2">
@@ -387,11 +351,11 @@ export function ProfilePage() {
             </dl>
           )}
 
-          <div className="pt-1">
-            <Button type="button" variant="destructive" onClick={() => void logout()}>
-              Keluar
-            </Button>
-          </div>
+          {!editing ? (
+            <div className="pt-1">
+              <LogoutButton variant="destructive" />
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>

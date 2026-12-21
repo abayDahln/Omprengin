@@ -1,10 +1,9 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { Brand } from "./Brand";
 import { Icon } from "./Icon";
+import { LogoutButton } from "./LogoutButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { PageFallback } from "./PageFallback";
 import { useAuth } from "../features/auth/auth-context";
@@ -90,7 +89,7 @@ function MobileTab({ item, badge = 0 }: { item: NavItem; badge?: number }) {
 }
 
 export function RoleShell() {
-  const { session, logout } = useAuth();
+  const { session } = useAuth();
   const role = session?.user.role;
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -162,15 +161,7 @@ export function RoleShell() {
         </nav>
 
         <div className="p-3">
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full justify-start text-muted-foreground"
-            onClick={() => void logout()}
-          >
-            <LogOut className="size-4.5" />
-            Keluar
-          </Button>
+          <LogoutButton variant="ghost" className="w-full justify-start text-muted-foreground" />
         </div>
       </aside>
 

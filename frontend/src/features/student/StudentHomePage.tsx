@@ -25,7 +25,7 @@ import { StatusBadge } from "../distributions/StatusBadge";
 import { MenuCard } from "../menu/MenuCard";
 import { LogisticsStepper } from "../menu/LogisticsStepper";
 import { fetchTodayMenu } from "../menu/api";
-import { transactionsOpen } from "../menu/transaction-window";
+import { transactionsClosedDetail, transactionsOpen } from "../menu/transaction-window";
 import { listClassRequests, listMyRequests } from "../requests/api";
 import { RequestStatusBadge } from "../requests/RequestStatusBadge";
 
@@ -367,7 +367,7 @@ export function StudentHomePage() {
       if (!transactionsOpen(menu)) {
         return {
           title: "Transaksi ditutup",
-          description: menu ? "Hanya bisa saat MBG sudah sampai." : "Menu belum tersedia.",
+          description: transactionsClosedDetail(menu),
           action: null,
           tone: "neutral",
           retryClass: false,

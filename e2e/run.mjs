@@ -502,6 +502,13 @@ async function testStudent(token) {
   await page.nav(APP + "/siswa/profil", "document.body.innerText.includes('Profil')", "student profile");
   check("student profile renders", true);
 
+  await page.clickButton("Keluar");
+  await page.waitFor("document.body.innerText.includes('Keluar dari akun?')", "logout confirmation");
+  check("logout asks for confirmation", true);
+  await page.clickButton("Batal");
+  await page.waitFor("!document.body.innerText.includes('Keluar dari akun?')", "logout cancelled");
+  check("logout confirmation can be cancelled", true);
+
   const profile = await api("/auth/me", { token: studentAuth.token });
   const patched = await api("/auth/me", {
     method: "PATCH",
@@ -531,6 +538,27 @@ async function testStudent(token) {
     avatarRes.ok && typeof avatarData.user.avatarUrl === "string" && avatarData.user.avatarUrl.startsWith("/uploads/avatars/"),
     avatarData.user?.avatarUrl,
   );
+
+  await page.send("Page.reload");
+  await page.waitFor("document.readyState === 'complete'", "profile reload");
+  await page.waitFor(
+    "location.pathname === '/siswa/profil' && document.body.innerText.includes('Edit profil')",
+    "profile after avatar",
+  );
+  check(
+    "view mode hides photo actions",
+    await page.eval(
+      `!document.querySelector("button[aria-label='Ubah foto profil']") && !document.querySelector("button[aria-label='Hapus foto profil']")`,
+    ),
+  );
+  await page.clickButton("Edit profil");
+  await page.waitFor(
+    `!!document.querySelector("button[aria-label='Ubah foto profil']") && !!document.querySelector("button[aria-label='Hapus foto profil']")`,
+    "photo actions in edit mode",
+  );
+  check("edit mode shows photo actions", true);
+  await page.clickButton("Batal");
+
   await api("/auth/me/avatar", { method: "DELETE", token: studentAuth.token });
 }
 
