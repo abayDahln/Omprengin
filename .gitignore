@@ -45,6 +45,9 @@ docs/_backup_*/
 *.drawio.dtmp
 
 # Local-only material kept out of the repository
+docs/proposal_project_omprengin.docx
+docs/*.pptx
+docs/pitch-deck/
 prototype/
 figma/
 .opencode/
