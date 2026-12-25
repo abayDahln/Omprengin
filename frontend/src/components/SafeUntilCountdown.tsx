@@ -12,7 +12,7 @@ function remainingLabel(remainingMs: number): string {
   return rest > 0 ? `${hours} jam ${rest} menit` : `${hours} jam`;
 }
 
-/** PRD FR-05: the safe-to-eat deadline must count down and turn red once passed. */
+// PRD FR-05: the safe-to-eat deadline counts down and turns red once passed.
 export function SafeUntilCountdown({
   safeUntil,
   className,

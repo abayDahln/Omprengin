@@ -14,7 +14,7 @@ export interface MenuInput {
   logistics_status?: LogisticsStatus;
 }
 
-/** Public today's menu; 404 simply means the kitchen has not filled it yet. */
+// Public today's menu; 404 simply means the kitchen has not filled it yet.
 export async function fetchTodayMenu(signal?: AbortSignal): Promise<Menu | null> {
   try {
     const { menu } = await apiFetch<{ menu: Menu }>("/menus/today", { auth: false, signal });
@@ -25,7 +25,7 @@ export async function fetchTodayMenu(signal?: AbortSignal): Promise<Menu | null>
   }
 }
 
-/** Returns null when the date has no menu yet; other errors are rethrown. */
+// Returns null when the date has no menu yet; other errors are rethrown.
 export async function fetchMenu(date: string, signal?: AbortSignal): Promise<Menu | null> {
   try {
     const { menu } = await apiFetch<{ menu: Menu }>(`/menus?date=${encodeURIComponent(date)}`, { signal });
@@ -36,7 +36,7 @@ export async function fetchMenu(date: string, signal?: AbortSignal): Promise<Men
   }
 }
 
-/** Admin history list, newest first. */
+// Admin history list, newest first.
 export async function listMenus(
   params: { from?: string; to?: string; limit?: number } = {},
   signal?: AbortSignal,

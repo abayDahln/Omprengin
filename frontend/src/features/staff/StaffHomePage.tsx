@@ -6,16 +6,20 @@ import { SafeUntilCountdown } from "../../components/SafeUntilCountdown";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateLong, jakartaToday } from "../../lib/dates";
 import { errorMessage } from "../../lib/http";
+import { formatNumber } from "../../lib/format";
 import type { Menu, Recap } from "../../lib/types";
+import { cn } from "@/lib/utils";
 import { useAuth } from "../auth/auth-context";
 import { fetchRecap } from "../distributions/api";
 import { SummaryStats } from "../distributions/SummaryStats";
 import { LogisticsStepper } from "../menu/LogisticsStepper";
 import { MenuCard } from "../menu/MenuCard";
 import { fetchTodayMenu } from "../menu/api";
+import { getMyMealStatus, type MyMealStatus } from "../requests/api";
 
 type MenuState = { status: "loading" | "ready" | "error"; menu: Menu | null; message?: string };
 type RecapState = { status: "loading" | "ready" | "error"; recap: Recap | null; message?: string };
+type MealState = { status: "loading" | "ready"; data: MyMealStatus | null };
 
 function menuStatusText(menu: Menu | null): { title: string; description: string } {
   if (!menu) return { title: "MBG belum aktif hari ini", description: "Menu belum tersedia." };
@@ -37,6 +41,7 @@ export function StaffHomePage() {
   const { session } = useAuth();
   const [menuState, setMenuState] = useState<MenuState>({ status: "loading", menu: null });
   const [recapState, setRecapState] = useState<RecapState>({ status: "loading", recap: null });
+  const [mealState, setMealState] = useState<MealState>({ status: "loading", data: null });
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -59,17 +64,36 @@ export function StaffHomePage() {
         if (!controller.signal.aborted) setRecapState({ status: "error", recap: null, message: errorMessage(caught) });
       });
 
+    getMyMealStatus(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setMealState({ status: "ready", data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setMealState({ status: "ready", data: null });
+      });
+
     return () => controller.abort();
   }, [reloadKey]);
 
   function retry() {
     setMenuState({ status: "loading", menu: null });
     setRecapState({ status: "loading", recap: null });
+    setMealState({ status: "loading", data: null });
     setReloadKey((key) => key + 1);
   }
 
   const menu = menuState.menu;
   const status = menuStatusText(menu);
+
+  const meal = mealState.data;
+  const showMeal = mealState.status === "ready" && meal != null && meal.pickedUp > 0;
+  const mealItems = meal
+    ? [
+        { label: "Diambil", value: meal.pickedUp, alert: false },
+        { label: "Dikembalikan", value: meal.returned, alert: false },
+        { label: "Sisa", value: meal.outstanding, alert: meal.outstanding > 0 },
+      ]
+    : [];
 
   const menuCard = (
     <Card className="gap-0 overflow-hidden py-0">
@@ -120,6 +144,32 @@ export function StaffHomePage() {
           )}
         </CardContent>
       </Card>
+
+      {showMeal ? (
+        <Card className="gap-0 py-0">
+          <CardHeader className="flex! items-center justify-between px-4 py-3">
+            <CardTitle className="text-base">Porsi saya</CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            <dl className="grid grid-cols-3">
+              {mealItems.map((item, index) => (
+                <div
+                  key={item.label}
+                  className={cn(
+                    "flex min-w-0 flex-col gap-1",
+                    index > 0 && "border-l border-outline-variant pl-2 sm:pl-4",
+                  )}
+                >
+                  <dt className="truncate text-[11px] leading-4 font-medium text-muted-foreground sm:text-xs">{item.label}</dt>
+                  <dd className={cn("text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl", item.alert ? "text-destructive" : "text-foreground")}>
+                    {formatNumber(item.value)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {menu ? <Link to="/staff/menu" className="block">{menuCard}</Link> : menuCard}
 

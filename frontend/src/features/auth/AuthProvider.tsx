@@ -38,17 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    // Clear the device immediately; a slow or offline revoke call must never leave the
-    // user stuck on a shared device. The request still runs and revokes server-side.
-    void apiFetch<void>("/auth/logout", { method: "POST" }).catch(() => {
-      // The token may already be revoked; clearing locally is still correct.
-    });
+    // Fire-and-forget revoke; clear locally so a slow call cannot strand the session.
+    void apiFetch<void>("/auth/logout", { method: "POST" }).catch(() => {});
     clearSession();
     setSession(null);
   }, []);
 
-  // Re-read the profile so a role or class change on the server takes effect.
-  // A 401 here is already handled by apiFetch (clear + event).
+  // Refresh the profile so server-side role or class changes take effect.
   const userId = session?.user.id;
   useEffect(() => {
     if (!userId) return;
@@ -60,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession((current) => (current ? { ...current, user } : current));
       })
       .catch(() => {
-        // Offline or transient errors keep the cached profile.
+        // Offline or transient errors keep the cached profile; apiFetch handles 401.
       });
     return () => {
       active = false;

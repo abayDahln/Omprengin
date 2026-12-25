@@ -4,3 +4,5 @@ src/generated/
 coverage/
 *.log
 uploads/
+backup-*.sql
+src/scripts/_*

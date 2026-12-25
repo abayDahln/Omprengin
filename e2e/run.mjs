@@ -1,17 +1,3 @@
-// Omprengin end-to-end smoke test for all three roles.
-//
-// Run from the repo root:
-//   node e2e/run.mjs
-//
-// Requirements:
-//   - backend dev server on http://localhost:5000 with seeded demo accounts
-//   - frontend dev server on http://localhost:5173
-//   - Chrome or Edge installed (override with CHROME_PATH)
-//
-// The test creates its own class + student and only deletes rows it created.
-// A menu is created only when today has none, and is deleted only if the test
-// created it. Set E2E_BASE_URL / E2E_API_URL / E2E_PASSWORD to override defaults.
-
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -245,7 +231,7 @@ class CdpPage {
 
 async function login(identifier, password, expectedPath) {
   await page.nav(APP + "/", "document.readyState === 'complete'", "app root");
-  // Skip the first-run intro: it is exercised separately by testOnboarding().
+
   await page.eval("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('omprengin.onboarded', '1'); true");
   await page.nav(APP + "/login", "!!document.querySelector('#identifier')", "login form");
   await page.setValue("#identifier", identifier);
@@ -287,7 +273,6 @@ async function setupData() {
 }
 
 async function testOnboarding() {
-  // A fresh browser profile has no storage, so the intro must come before login.
   await page.nav(APP + "/", "location.pathname === '/welcome'", "onboarding screen");
   await page.waitFor("document.body.innerText.includes('Lewati')", "onboarding copy");
   check("first run shows onboarding", true);
@@ -302,7 +287,6 @@ async function testOnboarding() {
   const flag = await page.eval("localStorage.getItem('omprengin.onboarded')");
   check("onboarding completion is stored", flag === "1");
 
-  // A reload must not show the intro again.
   await page.send("Page.reload");
   await page.waitFor("document.readyState === 'complete'", "reload after onboarding");
   await page.waitFor("location.pathname === '/login'", "login stays after reload");
@@ -334,9 +318,6 @@ async function testAdmin() {
     check("admin menu page shows existing menu", true);
   }
 
-  // Keep today's menu in transit first: the admin advances it through the UI, and
-  // pickup/return stays closed until it reaches arrived. The original status is
-  // restored in cleanup.
   const adminToken = (await apiLogin(ADMIN, PASSWORD)).token;
   const todayMenu = await api("/menus?date=" + TODAY, { token: adminToken });
   originalMenuStatus = todayMenu.menu.logisticsStatus;
@@ -366,7 +347,7 @@ async function testAdmin() {
 
   await page.nav(APP + "/admin/menu/edit", "document.body.innerText.includes('Tambah/Edit menu')", "admin menu draft");
   await page.setValue("#menu-item-0", "Draft makanan");
-  // Use in-app links, not a full reload: the draft lives in memory for the app session.
+  
   await page.eval("document.querySelector('a[href=\"/admin\"]').click(); true");
   await page.waitFor("location.pathname === '/admin'", "leave menu");
   await page.waitFor("!!document.querySelector('a[href=\"/admin/menu/edit\"]')", "admin menu edit link");
@@ -399,7 +380,7 @@ async function testStaff() {
   await page.clickButton("Lanjut");
   await page.waitFor("location.pathname === '/staff/request' && !!document.querySelector('#student-search')", "student picker loaded");
   await page.setValue("#student-search", STUDENT_NAME);
-  // The picker is a shadcn/Radix Select: open the trigger, then click the rendered option.
+
   await page.waitFor("!!document.querySelector('#requester-student')", "student picker ready");
   await page.eval("document.querySelector('#requester-student').click(); true");
   await page.waitFor(
@@ -457,8 +438,7 @@ async function testStaff() {
   );
   check("staff nav has profile last and no recap", staffNav.noRecap && staffNav.profileLast, JSON.stringify(staffNav));
 
-  // The token above is single-use and was consumed by the staff scan. Generate a
-  // fresh one for the student flow.
+
   const freshStaff = await apiLogin(STAFF, PASSWORD);
   const fresh = await api("/qr/generate", { method: "POST", token: freshStaff.token, body: {} });
   return fresh.session.token;
@@ -520,7 +500,6 @@ async function testStudent(token) {
     patched.user.name === profile.user.name && patched.user.username === profile.user.username,
   );
 
-  // 1x1 PNG, enough to prove the avatar route validates, resizes, and stores a photo.
   const avatarForm = new FormData();
   avatarForm.append(
     "image",
@@ -655,7 +634,7 @@ try {
     try {
       rmSync(profileDir, { recursive: true, force: true });
     } catch {
-      // Chrome may still hold a file; the temp profile is safe to leave behind.
+      // Chrome may still hold a file
     }
   }
   const failed = results.filter((item) => !item.ok);

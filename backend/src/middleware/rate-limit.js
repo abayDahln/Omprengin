@@ -3,11 +3,7 @@ import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
 const message = (text) => ({ error: text });
 
-/**
- * Buckets authenticated traffic per token, not per IP. A whole school can share one
- * NAT/Wi-Fi IP, and per-IP limits would throttle hundreds of legitimate students at
- * once. The token is hashed so the raw credential never sits in the limiter store.
- */
+// Key authenticated traffic by hashed token because a whole school may share one IP.
 function principalKey(req) {
   const token = req.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (token) {
@@ -17,7 +13,6 @@ function principalKey(req) {
   return `ip:${ipKeyGenerator(req.ip ?? "")}`;
 }
 
-/** Broad limit for the whole API: protects a small server from floods. */
 export const apiLimiter = rateLimit({
   windowMs: 60_000,
   limit: 600,
@@ -27,10 +22,6 @@ export const apiLimiter = rateLimit({
   message: message("Too many requests. Please slow down."),
 });
 
-/**
- * Public student registration is per IP. It is generous enough for a whole class
- * registering from one school network, while still stopping bulk account creation.
- */
 export const registerLimiter = rateLimit({
   windowMs: 60 * 60_000,
   limit: 300,
@@ -40,11 +31,6 @@ export const registerLimiter = rateLimit({
   message: message("Too many registrations from this network. Try again later."),
 });
 
-/**
- * Per-IP login cap. Stops credential stuffing that rotates emails from one host,
- * while staying high enough for a school that shares one NAT/Wi-Fi IP.
- * Successful logins are not counted.
- */
 export const loginIpLimiter = rateLimit({
   windowMs: 15 * 60_000,
   limit: 50,
@@ -55,10 +41,7 @@ export const loginIpLimiter = rateLimit({
   message: message("Too many failed login attempts from this network. Try again in 15 minutes."),
 });
 
-/**
- * Login brute-force protection. Keyed by IP + username/email so one attacker cannot
- * lock out a whole school that shares a single NAT/Wi-Fi IP. Successful logins are not counted.
- */
+// Keyed by IP + identifier so one attacker cannot lock out a shared school IP.
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60_000,
   limit: 10,

@@ -30,6 +30,28 @@ const REQUEST_INCLUDE = {
   log: { select: { id: true, distributionId: true, actionType: true, quantity: true, recordedAt: true } },
 };
 
+const STUDENT_REQUEST_INCLUDE = {
+  requester: {
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      role: true,
+      classId: true,
+      class: { select: { id: true, name: true, studentCapacity: true } },
+    },
+  },
+  class: { select: { id: true, name: true, studentCapacity: true } },
+  scannedBy: { select: { id: true, name: true, username: true, role: true } },
+  reviewedBy: { select: { id: true, name: true, username: true, role: true } },
+  qrSession: { select: { id: true, date: true, generatedBy: true, expiresAt: true } },
+  log: { select: { id: true, distributionId: true, actionType: true, quantity: true, recordedAt: true } },
+};
+
+function requestIncludeFor(user) {
+  return user.role === "SISWA" ? STUDENT_REQUEST_INCLUDE : REQUEST_INCLUDE;
+}
+
 const DISTRIBUTION_INCLUDE = {
   class: { select: { id: true, name: true, studentCapacity: true } },
   user: { select: { id: true, name: true, username: true, email: true } },
@@ -59,27 +81,20 @@ async function findRequester(tx, user, requesterId) {
     });
   }
 
-  if (requesterId === undefined) throw new AppError(400, "requester_id is required when staff create a request.");
-  if (requesterId === user.id) throw new AppError(403, "Staff cannot scan for themselves. Ask another staff member to scan your meal.");
-
+  const targetId = requesterId === undefined ? user.id : requesterId;
   const requester = await tx.user.findUnique({
-    where: { id: requesterId },
+    where: { id: targetId },
     select: { id: true, name: true, role: true, classId: true },
   });
   if (!requester) throw new AppError(404, "The requester account was not found.");
   if (requester.role === "ADMIN_DAPUR") {
     throw new AppError(403, "Admin Dapur accounts cannot receive school MBG meals.");
   }
-  if (requester.role === "STAFF_SEKOLAH" && requester.id === user.id) {
-    throw new AppError(403, "Staff cannot scan for themselves. Ask another staff member to scan your meal.");
-  }
   return requester;
 }
 
 export async function createRequest(user, input) {
   const result = await prisma.$transaction(async (tx) => {
-    // Check the transaction window before looking at the QR token, so a token
-    // expired by the window closing still answers with the closed message.
     const [todayRow] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${todayDate()}::date AND deleted_at IS NULL FOR UPDATE`;
     const todayMenu = todayRow
       ? await tx.dailyMenu.findUnique({ where: { id: todayRow.id }, select: { logisticsStatus: true } })
@@ -87,9 +102,8 @@ export async function createRequest(user, input) {
     if (!todayMenu) throw new AppError(404, "No menu was found for the QR session date.");
     assertTransactionsOpen(todayMenu.logisticsStatus);
 
-    // A token is only usable while it is both unused and not expired, so a scanned
-    // QR cannot be replayed after it has already authorized one request.
-    const session = await resolveActiveQrSession(tx, input.qr_token);
+    // Expiry is enforced when scanning; submitters may finish the form afterwards.
+    const session = await resolveActiveQrSession(tx, input.qr_token, { checkExpiry: false });
     const requester = await findRequester(tx, user, input.requester_id);
     if (!requester) throw new AppError(401, "The requester account was not found.");
 
@@ -100,14 +114,8 @@ export async function createRequest(user, input) {
 
     const classId = isStudent ? requester.classId : null;
     if (isStudent && !classId) throw new AppError(409, "This student is not linked to a class.");
-    if (!isStudent && input.quantity !== 1) {
-      throw new AppError(400, "A staff meal request must have quantity 1.");
-    }
     if (input.class_id !== undefined && input.class_id !== classId) {
       throw new AppError(400, "class_id does not match the requester's class.");
-    }
-    if (requester.role === "STAFF_SEKOLAH" && session.generatedBy === requester.id) {
-      throw new AppError(403, "Staff cannot use their own QR code. Ask another staff member to generate the QR.");
     }
 
     const menu = await tx.dailyMenu.findFirst({
@@ -116,14 +124,6 @@ export async function createRequest(user, input) {
     });
     if (!menu) throw new AppError(404, "No menu was found for the QR session date.");
     assertTransactionsOpen(menu.logisticsStatus);
-
-    // Single-use guard: only one concurrent submission can claim this token, so a
-    // photographed or reused QR cannot authorize a second request.
-    const claimed = await tx.qrSession.updateMany({
-      where: { id: session.id, usedAt: null },
-      data: { usedAt: new Date() },
-    });
-    if (claimed.count === 0) throw new AppError(400, "This QR token has already been used.");
 
     let request;
     try {
@@ -136,7 +136,7 @@ export async function createRequest(user, input) {
           type: input.type,
           quantity: input.quantity,
         },
-        include: REQUEST_INCLUDE,
+        include: requestIncludeFor(user),
       });
     } catch (error) {
       if (error.code === "P2002") {
@@ -196,12 +196,29 @@ export async function listMyRequests(user, query) {
     where: { ...requestFilters(query), requesterId: user.id },
     orderBy: { createdAt: "desc" },
     take: query.limit,
-    include: REQUEST_INCLUDE,
+    include: requestIncludeFor(user),
   });
   return { requests };
 }
 
-/** Every request made by the signed-in student's class, so the home page can show class activity. */
+export async function getMyMealStatus(user) {
+  const date = todayDate();
+  const distribution = await prisma.distribution.findFirst({
+    where: { userId: user.id, date },
+    select: { totalPickedUp: true, totalReturned: true },
+  });
+  const pickedUp = distribution?.totalPickedUp ?? 0;
+  const returned = distribution?.totalReturned ?? 0;
+  const outstanding = Math.max(0, pickedUp - returned);
+  return {
+    date,
+    pickedUp,
+    returned,
+    outstanding,
+    canReturn: outstanding > 0,
+  };
+}
+
 export async function listClassRequests(user, query) {
   if (!user.classId) return { requests: [] };
   await expireStaleRequests(prisma);
@@ -209,7 +226,7 @@ export async function listClassRequests(user, query) {
     where: { ...requestFilters(query), classId: user.classId },
     orderBy: { createdAt: "desc" },
     take: query.limit,
-    include: REQUEST_INCLUDE,
+    include: STUDENT_REQUEST_INCLUDE,
   });
   return { requests };
 }
@@ -270,8 +287,7 @@ export async function approveRequest(user, id) {
     });
     if (!preview) throw new AppError(404, "Distribution request not found.");
 
-    // Lock the menu before the request row (same order as status updates) so a
-    // status change and an approval cannot deadlock or slip past each other.
+    // Match the lock order used by menu status updates.
     const menu = await lockMenu(tx, preview.qrSession.date);
     const request = await lockRequest(tx, id);
     if (request.status !== "PENDING") {
@@ -300,7 +316,6 @@ export async function approveRequest(user, id) {
       throw new AppError(409, "The requester is no longer allowed to receive MBG meals.");
     }
     if (isStudent && !request.classId) throw new AppError(409, "The request is not linked to a class.");
-    if (!isStudent && request.quantity !== 1) throw new AppError(409, "A staff meal request must have quantity 1.");
 
     const classId = isStudent ? request.classId : null;
     const userId = isStudent ? null : request.requesterId;
@@ -310,7 +325,7 @@ export async function approveRequest(user, id) {
       if (!classRow) throw new AppError(404, "Class not found.");
       capacity = classRow.student_capacity;
     } else {
-      capacity = 1;
+      capacity = menu.totalProduced;
     }
 
     let distribution;

@@ -2,7 +2,7 @@ import { formatNumber } from "../../lib/format";
 import type { RecapSummary } from "../../lib/types";
 import { cn } from "@/lib/utils";
 
-/** A single typographic metric group; only a real discrepancy uses the error role. */
+// A single typographic metric group; only a real discrepancy uses the error role.
 export function SummaryStats({ summary }: { summary: RecapSummary }) {
   const items = [
     { label: "Distribusi", value: summary.count, alert: false },

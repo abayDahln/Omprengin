@@ -10,11 +10,9 @@ const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const classFields = {
   name: z.string().trim().min(1).max(100),
-  // Keep the value inside PostgreSQL's int range and physically plausible for one school.
   student_capacity: z.coerce.number().int().positive().max(100_000),
 };
 
-// Public so the registration form can list the existing classes before login.
 router.get("/", asyncRoute(async (_req, res) => {
   const classes = await prisma.class.findMany({
     orderBy: { name: "asc" },
@@ -40,7 +38,6 @@ router.patch("/:id", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async
   ).parse(req.body);
 
   const updated = await prisma.$transaction(async (tx) => {
-    // Approvals lock the class row too, so capacity changes cannot race with pickups.
     await tx.$queryRaw`SELECT id FROM classes WHERE id = ${id} FOR UPDATE`;
     const existing = await tx.class.findUnique({
       where: { id },

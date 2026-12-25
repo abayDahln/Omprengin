@@ -1,14 +1,14 @@
 import { ApiError } from "../../lib/http";
 import type { Menu } from "../../lib/types";
 
-/** Pickup and return transactions are only open while MBG has arrived. */
+// Pickup and return transactions are only open while MBG has arrived.
 export function transactionsOpen(menu: Menu | null | undefined): boolean {
   return menu?.logisticsStatus === "arrived";
 }
 
 export const TRANSACTIONS_CLOSED_MESSAGE = "Transaksi ditutup. Hanya bisa saat MBG sudah sampai.";
 
-/** Short reason shown after "Transaksi ditutup."; follows the current MBG state. */
+// Short reason shown after "Transaksi ditutup."; follows the current MBG state.
 export function transactionsClosedDetail(menu: Menu | null | undefined): string {
   switch (menu?.logisticsStatus) {
     case "containers_returned":

@@ -19,8 +19,6 @@ const router = Router();
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-// Memory storage: the file is re-encoded by sharp before anything touches the disk.
-// The MIME check is only a cheap first filter; sharp verifies the real content.
 const imageUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_IMAGE_BYTES, files: 1, fields: 0 },

@@ -25,7 +25,6 @@ router.get("/", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req
   const query = z.object({
     class_id: z.coerce.number().int().positive().optional(),
     q: z.string().trim().max(100).optional(),
-    // Bounded pagination keeps the response small when a school has thousands of students.
     limit: z.coerce.number().int().min(1).max(500).default(100),
     offset: z.coerce.number().int().min(0).default(0),
   }).parse(req.query);
@@ -126,7 +125,6 @@ router.patch("/:id", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async
       ...(input.class_id !== undefined ? { classId: input.class_id } : {}),
       ...(input.password !== undefined ? {
         passwordHash: await hashPassword(input.password),
-        // A staff password reset must revoke tokens issued with the old password.
         tokenVersion: { increment: 1 },
       } : {}),
     },

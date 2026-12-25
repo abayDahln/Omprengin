@@ -42,6 +42,18 @@ export async function listClassRequests(filters: RequestFilters, signal?: AbortS
   return requests;
 }
 
+export interface MyMealStatus {
+  date: string;
+  pickedUp: number;
+  returned: number;
+  outstanding: number;
+  canReturn: boolean;
+}
+
+export async function getMyMealStatus(signal?: AbortSignal): Promise<MyMealStatus> {
+  return apiFetch<MyMealStatus>("/distribution-requests/my-status", { signal });
+}
+
 export async function createRequest(input: {
   qr_token: string;
   type: RequestType;
@@ -63,11 +75,6 @@ export async function rejectRequest(id: number, reason: string): Promise<void> {
   await apiFetch(`/distribution-requests/${id}/reject`, { method: "POST", body: { reason } });
 }
 
-/**
- * Subscribes to the staff's pending-request count. The server pushes a new number
- * whenever the queue changes or a QR session expires, so callers only update the
- * badge instead of refetching the whole request list.
- */
 export async function streamPendingCount(
   onCount: (count: number) => void,
   signal: AbortSignal,

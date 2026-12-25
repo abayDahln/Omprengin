@@ -10,12 +10,25 @@ export async function generateQr(): Promise<QrSessionInfo> {
   return session;
 }
 
-/** Confirms a token exists and is still usable, without consuming it. */
-export async function validateQrToken(token: string): Promise<void> {
-  await apiFetch("/qr/validate", { method: "POST", body: { token } });
+export interface QrOwner {
+  id: number;
+  name: string;
+  username: string;
+  role: string;
 }
 
-/** Friendly text for a rejected QR token at scan time. */
+export interface QrValidation {
+  owner: QrOwner | null;
+}
+
+export async function validateQrToken(token: string): Promise<QrValidation> {
+  const data = await apiFetch<{ valid: boolean; owner?: QrOwner | null }>("/qr/validate", {
+    method: "POST",
+    body: { token },
+  });
+  return { owner: data.owner ?? null };
+}
+
 export function qrTokenErrorMessage(error: unknown): string {
   if (isTransactionsClosedError(error)) return TRANSACTIONS_CLOSED_MESSAGE;
   if (error instanceof ApiError) {

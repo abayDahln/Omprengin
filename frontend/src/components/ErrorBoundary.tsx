@@ -10,11 +10,7 @@ interface State {
   error: Error | null;
 }
 
-/**
- * Last-resort boundary for render errors and failed lazy chunks. The app has no
- * router access here, so recovery is a full reload (and a logout option in case
- * the stored session is what breaks rendering).
- */
+// Last-resort boundary for render errors and failed lazy chunks.
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 

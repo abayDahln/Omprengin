@@ -17,7 +17,6 @@ export function notFound(_req, _res, next) {
 }
 
 export function errorHandler(error, _req, res, _next) {
-  // body-parser errors carry internal messages; answer with a stable, client-safe one.
   if (error.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Request body must be valid JSON." });
   }
@@ -42,7 +41,6 @@ export function errorHandler(error, _req, res, _next) {
   const prismaError = PRISMA_ERRORS[error.code];
   if (prismaError) return res.status(prismaError[0]).json({ error: prismaError[1] });
 
-  // AppError, or an http-errors style error from Express/body-parser.
   const rawStatus = error instanceof AppError ? error.status : (error.status ?? error.statusCode ?? 500);
   const status = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
   const expose = error instanceof AppError || (status < 500 && error.expose);

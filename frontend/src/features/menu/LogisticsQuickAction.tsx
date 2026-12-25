@@ -16,8 +16,7 @@ export function LogisticsQuickAction({
   onUpdated: (menu: Menu) => void;
 }) {
   const [pending, setPending] = useState<LogisticsStatus | null>(null);
-  // Status is progressive: once the admin advances (or skips) ahead, the earlier
-  // steps are locked so the workflow cannot move backwards.
+  // Status is progressive: earlier steps lock once the admin advances ahead.
   const currentIndex = menu
     ? LOGISTICS_OPTIONS.findIndex((option) => option.value === menu.logisticsStatus)
     : 0;

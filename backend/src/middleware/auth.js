@@ -28,7 +28,6 @@ export const requireAuth = asyncRoute(async (req, _res, next) => {
   const userId = Number(claims.sub);
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new AppError(401, "The authentication token is invalid or expired.");
 
-  // Re-read the user so deleted accounts, role changes, and revoked tokens take effect immediately.
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, name: true, username: true, email: true, role: true, classId: true, tokenVersion: true },

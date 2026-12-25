@@ -16,11 +16,6 @@ const USER_SELECT = {
   createdAt: true,
 };
 
-/**
- * Public registration is for students only. The class must already exist; there is
- * no way to register as staff or admin through the public API. Email is deliberately
- * not collected here; students add it later through the profile endpoint.
- */
 export async function registerStudent({ name, username, password, class_id }) {
   const targetClass = await prisma.class.findUnique({
     where: { id: class_id },
@@ -41,12 +36,6 @@ export async function registerStudent({ name, username, password, class_id }) {
   return { user, token: issueToken(user) };
 }
 
-/**
- * Verifies credentials and returns the safe user object plus a JWT.
- * The identifier can be either the username or the optional email. The password
- * hash is always computed, even for unknown accounts, so response time does not
- * reveal which identifiers are registered.
- */
 export async function loginUser({ identifier, password }) {
   const user = await prisma.user.findFirst({
     where: { OR: [{ username: identifier }, { email: identifier }] },
@@ -55,11 +44,9 @@ export async function loginUser({ identifier, password }) {
   const valid = user ? await verifyPassword(password, user.passwordHash) : await verifyAgainstDummy(password);
   if (!valid) throw new AppError(401, "Invalid username/email or password.");
 
-  // Upgrade hashes created with older scrypt parameters; a failed upgrade must not block login.
   if (needsRehash(user.passwordHash)) {
     try {
       const passwordHash = await hashPassword(password);
-      // Conditional on the old hash so a concurrent password change cannot be overwritten.
       await prisma.user.updateMany({
         where: { id: user.id, passwordHash: user.passwordHash },
         data: { passwordHash },
@@ -89,11 +76,6 @@ export async function getProfile(userId) {
   return { user };
 }
 
-/**
- * Name, username, and email are editable from the authenticated user's own profile.
- * Only the fields present in the request are touched. Email is optional: sending
- * null or an empty string clears it. Role and class stay managed by the school.
- */
 export async function updateProfile(userId, { name, username, email }) {
   const data = {};
   if (name !== undefined) data.name = name;
@@ -117,7 +99,6 @@ export async function updateProfile(userId, { name, username, email }) {
   }
 }
 
-/** Replaces the caller's profile photo and deletes the previous file. */
 export async function updateAvatar(userId, buffer) {
   const avatarUrl = await saveAvatarImage(buffer);
   const current = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
@@ -139,7 +120,6 @@ export async function updateAvatar(userId, buffer) {
   return { user };
 }
 
-/** Clears the caller's profile photo and deletes the stored file. */
 export async function deleteAvatar(userId) {
   const current = await prisma.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
   const previous = current?.avatarUrl ?? null;
@@ -166,7 +146,6 @@ export async function changePassword(userId, { current_password, new_password })
     where: { id: user.id },
     data: {
       passwordHash: await hashPassword(new_password),
-      // Invalidate every token issued before this password change.
       tokenVersion: { increment: 1 },
     },
     select: { id: true, role: true, tokenVersion: true },
@@ -174,7 +153,6 @@ export async function changePassword(userId, { current_password, new_password })
   return { token: issueToken(updated) };
 }
 
-/** Revokes every token for the account by invalidating its token version. */
 export async function logoutUser(userId) {
   await prisma.user.update({
     where: { id: userId },

@@ -125,9 +125,9 @@ model QrSession {
   id          Int                   @id @default(autoincrement())
   generatedBy Int                   @map("generated_by")
   date        DateTime              @db.Date
-  // Single-use: set when a request consumes this token. A partial unique index keeps
-  // the token unique only while usedAt is null, so a used code can be reissued later.
-  qrToken     String                @map("qr_token") @db.VarChar(64)
+  // Reusable until expiresAt; the token hash is globally unique. usedAt is kept only
+  // for legacy rows and is no longer written by the application.
+  qrToken     String                @unique @map("qr_token") @db.VarChar(64)
   usedAt      DateTime?             @map("used_at") @db.Timestamptz(6)
   expiresAt   DateTime              @map("expires_at") @db.Timestamptz(6)
   generator   User                  @relation(fields: [generatedBy], references: [id], onDelete: Restrict)
@@ -138,7 +138,7 @@ model QrSession {
   @@map("qr_sessions")
 }
 
-/// One row per class per day, or one row per staff member per day (capacity 1).
+/// One row per class per day, or one row per staff member per day.
 model Distribution {
   id            Int                @id @default(autoincrement())
   classId       Int?               @map("class_id")
@@ -185,6 +185,9 @@ model DistributionRequest {
   @@index([qrSessionId])
   @@index([requesterId])
   @@index([classId])
+  // Raw-SQL migration 20261208120000 also adds the partial unique index
+  // distribution_requests_one_pending_per_qr_requester on (qr_session_id, requester_id)
+  // WHERE status = 'menunggu'; Prisma schema cannot express partial indexes.
   @@map("distribution_requests")
 }
 

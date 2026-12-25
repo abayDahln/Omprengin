@@ -30,16 +30,13 @@ export function RootRedirect() {
   return <Navigate to={session ? roleHome(session.user.role) : "/login"} replace />;
 }
 
-/**
- * Keeps the intro ahead of login/register, including when someone opens a deep
- * link on a fresh install. Returning users are unaffected.
- */
+// Show the intro ahead of login/register, including on a deep link.
 export function RequireOnboarding({ children }: { children: ReactNode }) {
   if (!hasSeenOnboarding()) return <Navigate to="/welcome" replace />;
   return <>{children}</>;
 }
 
-/** /welcome itself: never show the intro twice to the same browser. */
+// The intro is never shown twice to the same browser.
 export function WelcomeRoute({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   if (hasSeenOnboarding()) {

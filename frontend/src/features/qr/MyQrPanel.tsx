@@ -16,7 +16,6 @@ function storageKey(userId: number, date: string): string {
   return `omprengin.qr.${userId}.${date}`;
 }
 
-/** Restores only today's token while it is still valid. */
 function readStored(userId: number): QrSessionInfo | null {
   const date = jakartaToday();
   const key = storageKey(userId, date);
@@ -44,7 +43,6 @@ export function MyQrPanel() {
   const [expired, setExpired] = useState(() => Boolean(session) && new Date(session!.expiresAt).getTime() <= Date.now());
   const [generating, setGenerating] = useState(false);
 
-  // Expiry stays enforced internally without showing a countdown to the user.
   useEffect(() => {
     if (!session) {
       setExpired(false);
@@ -62,6 +60,12 @@ export function MyQrPanel() {
   }, [session]);
 
   useEffect(() => {
+    if (!expired || generating) return;
+    void handleGenerate(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expired]);
+
+  useEffect(() => {
     if (!session) return;
     let active = true;
     QRCode.toDataURL(session.token, { width: 640, margin: 1, errorCorrectionLevel: "M" })
@@ -76,7 +80,7 @@ export function MyQrPanel() {
     };
   }, [session]);
 
-  async function handleGenerate() {
+  async function handleGenerate(silent = false) {
     if (generating) return;
     setGenerating(true);
     try {
@@ -84,9 +88,10 @@ export function MyQrPanel() {
       const stored: QrSessionInfo = { ...created, date: jakartaToday() };
       sessionStorage.setItem(storageKey(userId, stored.date), JSON.stringify(stored));
       setSession(stored);
-      toast.success("QR dibuat.");
+      if (!silent) toast.success("QR dibuat.");
     } catch (caught) {
-      toast.error(isTransactionsClosedError(caught) ? TRANSACTIONS_CLOSED_MESSAGE : errorMessage(caught));
+      const message = isTransactionsClosedError(caught) ? TRANSACTIONS_CLOSED_MESSAGE : errorMessage(caught);
+      if (!silent) toast.error(message);
     } finally {
       setGenerating(false);
     }
@@ -115,7 +120,7 @@ export function MyQrPanel() {
                 )}
                 {expired ? (
                   <span className="absolute inset-0 grid place-items-center px-4 text-center text-sm font-medium">
-                    QR kedaluwarsa. Buat QR baru.
+                    Membuat QR baru…
                   </span>
                 ) : null}
               </div>

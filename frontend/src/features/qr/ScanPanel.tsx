@@ -22,8 +22,8 @@ export function ScanPanel() {
     }
     setChecking(true);
     try {
-      await validateQrToken(qrToken);
-      navigate("/staff/request", { state: { qrToken } });
+      const { owner } = await validateQrToken(qrToken);
+          navigate("/staff/request", { state: { qrToken, owner } });
     } catch (caught) {
       toast.error(qrTokenErrorMessage(caught));
     } finally {

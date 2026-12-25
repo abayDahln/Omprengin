@@ -12,7 +12,6 @@ const MENU_FIELDS = {
   logisticsStatus: true,
 };
 
-/** Admin editor loads one date at a time; 404 means "no menu yet" for that date. */
 export async function getMenuByDate(dateInput) {
   const menu = await prisma.dailyMenu.findFirst({
     where: { date: parseDateOnly(dateInput), deletedAt: null },
@@ -31,7 +30,6 @@ export async function getTodayMenu() {
   return serializeMenu(menu);
 }
 
-/** Menu history for the admin list, newest first. An empty range means every menu. */
 export async function listMenus({ from, to, limit }) {
   const where = {
     deletedAt: null,
@@ -54,14 +52,9 @@ export async function listMenus({ from, to, limit }) {
   return menus.map(serializeMenu);
 }
 
-/**
- * Creates or updates the menu for a date. Omitting image_url keeps the current image
- * (e.g. one uploaded via POST /:id/image); null removes it; a URL replaces it.
- */
 export async function upsertMenu(input, userId) {
   const date = parseDateOnly(input.date);
   const safeUntil = new Date(input.safe_until);
-  // The deadline must fall after the menu day begins in Jakarta time.
   if (safeUntil <= jakartaStartOfDay(input.date)) {
     throw new AppError(400, "safe_until must be later than the start of the menu date in Asia/Jakarta.");
   }
@@ -80,7 +73,6 @@ export async function upsertMenu(input, userId) {
   const logisticsStatus = input.logistics_status && LOGISTICS_STATUS[input.logistics_status];
 
   const { menu, previousImage } = await prisma.$transaction(async (tx) => {
-    // Lock the menu row so an approval cannot read the old total while it is being lowered.
     const [existing] = await tx.$queryRaw`SELECT id FROM daily_menus WHERE date = ${date}::date FOR UPDATE`;
     if (existing) {
       const aggregate = await tx.distribution.aggregate({
@@ -98,9 +90,7 @@ export async function upsertMenu(input, userId) {
       : null;
     const saved = await tx.dailyMenu.upsert({
       where: { date },
-      // createdBy records the original author and is never overwritten on update.
       create: { ...values, createdBy: userId, date, logisticsStatus: logisticsStatus ?? "NO_ACTIVITY" },
-      // Re-saving a date restores a soft-deleted menu (deletedAt cleared).
       update: { ...values, deletedAt: null, ...(logisticsStatus ? { logisticsStatus } : {}) },
       select: MENU_FIELDS,
     });
@@ -115,8 +105,6 @@ export async function upsertMenu(input, userId) {
 export async function updateMenuLogistics(id, status) {
   const next = LOGISTICS_STATUS[status];
   const menu = await prisma.$transaction(async (tx) => {
-    // Lock the menu row first, matching the approve/create transaction order.
-    // A missing row surfaces as Prisma P2025, which the error handler maps to 404.
     await tx.$queryRaw`SELECT id FROM daily_menus WHERE id = ${id} FOR UPDATE`;
     const updated = await tx.dailyMenu.update({
       where: { id },
@@ -130,10 +118,6 @@ export async function updateMenuLogistics(id, status) {
   return serializeMenu(menu);
 }
 
-/**
- * Replaces the menu image with an uploaded file. The row is locked so concurrent
- * uploads cannot leak or delete the wrong file.
- */
 export async function uploadMenuImage(id, buffer) {
   const imageUrl = await saveMenuImage(buffer);
 
@@ -141,7 +125,7 @@ export async function uploadMenuImage(id, buffer) {
   try {
     result = await setMenuImage(id, imageUrl);
   } catch (error) {
-    await removeMenuImage(imageUrl); // the menu was not updated, so the new file is unused
+    await removeMenuImage(imageUrl);
     throw error;
   }
   await removeMenuImage(result.previousImage);
@@ -154,13 +138,7 @@ export async function deleteMenuImage(id) {
   return serializeMenu(menu);
 }
 
-/**
- * Soft-deletes a menu: the row is kept as an audit record and only hidden from the
- * app (today, editor, history). Saving the same date again restores it. The image
- * file is kept so a restored menu still shows its photo.
- */
 export async function deleteMenu(id) {
-  // A missing row surfaces as Prisma P2025, which the error handler maps to 404.
   await prisma.dailyMenu.update({ where: { id }, data: { deletedAt: new Date() } });
 }
 

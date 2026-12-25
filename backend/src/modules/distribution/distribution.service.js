@@ -18,8 +18,7 @@ const DISTRIBUTION_SUMMARY = {
   },
 };
 
-// The recap can contain hundreds of rows; audit logs would multiply the payload for
-// data the screen does not render, so they are only loaded for the single-row view.
+// Audit logs are only loaded for the single-row view.
 const DISTRIBUTION_DETAILS = {
   ...DISTRIBUTION_SUMMARY,
   logs: {
@@ -36,12 +35,16 @@ const DISTRIBUTION_DETAILS = {
   },
 };
 
+const STUDENT_DISTRIBUTION_DETAILS = {
+  ...DISTRIBUTION_DETAILS,
+  user: { select: { id: true, name: true, username: true } },
+};
+
 const serializeDistribution = (distribution) => distribution && {
   ...distribution,
   menu: serializeMenu(distribution.menu),
 };
 
-/** A student account is always tied to exactly one class. */
 async function classFor(db, user) {
   if (user.role !== "SISWA" || !user.classId) {
     throw new AppError(403, "This account is not linked to a class.");
@@ -58,7 +61,7 @@ export async function getClassDistribution(user) {
   const classRecord = await classFor(prisma, user);
   const distribution = await prisma.distribution.findUnique({
     where: { classId_date: { classId: classRecord.id, date: todayDate() } },
-    include: DISTRIBUTION_DETAILS,
+    include: STUDENT_DISTRIBUTION_DETAILS,
   });
   return { class: classRecord, distribution: serializeDistribution(distribution) };
 }

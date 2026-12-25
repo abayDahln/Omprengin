@@ -6,7 +6,7 @@ const TEAL_100 = "#e5eef8";
 const AMBER = "#f59e0b";
 const INK = "#032b66";
 
-/** Shared decorative background: soft blob, dotted arc, and floating dots. */
+// Shared decorative background: soft blob, dotted arc, and floating dots.
 function Backdrop() {
   return (
     <g>

@@ -17,7 +17,6 @@ const avatarUpload = multer({
   fileFilter: (_req, file, cb) => cb(null, ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)),
 }).single("image");
 
-// Login and registration responses contain a bearer token.
 router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
@@ -31,7 +30,6 @@ const registerSchema = z.object({
 });
 
 const loginSchema = z.object({
-  // One field for both identifiers keeps the login form simple: username or email.
   identifier: z.string().trim().toLowerCase().min(1).max(254).optional(),
   username: usernameField.optional(),
   email: emailField.optional(),

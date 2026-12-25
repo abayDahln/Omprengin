@@ -5,7 +5,6 @@ import sharp from "sharp";
 import { env } from "../config/env.js";
 import { AppError } from "./errors.js";
 
-/** Public URL prefix; app.js serves env.uploadDir under /uploads. */
 const PUBLIC_PREFIX = "/uploads/avatars/";
 const AVATAR_DIR = path.join(env.uploadDir, "avatars");
 const FILE_NAME = /^[a-f0-9]{32}\.webp$/;
@@ -13,10 +12,6 @@ const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp"]);
 
 sharp.cache(false);
 
-/**
- * Re-encodes a profile photo to a square WebP, dropping EXIF metadata. The square
- * crop keeps the avatar predictable on every surface, from the top bar to the profile.
- */
 export async function saveAvatarImage(buffer) {
   let output;
   try {
@@ -38,7 +33,6 @@ export async function saveAvatarImage(buffer) {
   return PUBLIC_PREFIX + fileName;
 }
 
-/** Deletes a stored avatar. Ignores external URLs, unknown names, and missing files. */
 export async function removeAvatarImage(publicPath) {
   if (!publicPath?.startsWith(PUBLIC_PREFIX)) return;
   const fileName = publicPath.slice(PUBLIC_PREFIX.length);

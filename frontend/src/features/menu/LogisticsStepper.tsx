@@ -4,11 +4,11 @@ import { LOGISTICS_LABELS } from "../../lib/labels";
 import type { LogisticsStatus } from "../../lib/types";
 
 const STEPS: { status: LogisticsStatus; label: string }[] = [
-  { status: "no_activity", label: "Mulai" },
+  { status: "no_activity", label: "Belum aktif" },
   { status: "cooking", label: "Dimasak" },
   { status: "in_transit", label: "Dikirim" },
   { status: "arrived", label: "Sampai" },
-  { status: "containers_returned", label: "Selesai" },
+  { status: "containers_returned", label: "Dikembalikan" },
 ];
 
 export function LogisticsStepper({

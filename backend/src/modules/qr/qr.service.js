@@ -1,20 +1,15 @@
 import { createHash } from "node:crypto";
 import { AppError } from "../../utils/errors.js";
 
-/**
- * Resolves a raw token to its active (unused, unexpired) QR session using the given
- * Prisma client or transaction. Throws 400 when the token is unknown, expired, or used.
- */
-export async function resolveActiveQrSession(client, rawToken) {
+/** Resolves a raw QR token by hash and optionally rejects expired sessions. */
+export async function resolveActiveQrSession(client, rawToken, options = {}) {
+  const checkExpiry = options.checkExpiry !== false;
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
   const session = await client.qrSession.findFirst({
-    where: { qrToken: tokenHash, usedAt: null },
+    where: { qrToken: tokenHash },
     select: { id: true, date: true, generatedBy: true, expiresAt: true },
   });
-  if (!session) {
-    const used = await client.qrSession.findFirst({ where: { qrToken: tokenHash }, select: { id: true } });
-    throw new AppError(400, used ? "This QR token has already been used." : "The QR session is invalid.");
-  }
-  if (session.expiresAt <= new Date()) throw new AppError(400, "The QR session has expired.");
+  if (!session) throw new AppError(400, "The QR session is invalid.");
+  if (checkExpiry && session.expiresAt <= new Date()) throw new AppError(400, "The QR session has expired.");
   return session;
 }

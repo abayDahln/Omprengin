@@ -9,8 +9,7 @@ import { Toaster } from "./components/ui/sonner";
 import { AppRouter } from "./app/router";
 import "./index.css";
 
-// The service worker only exists in the production build; registering it in dev would
-// request a file the dev server does not generate.
+// The service worker only exists in the production build.
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }

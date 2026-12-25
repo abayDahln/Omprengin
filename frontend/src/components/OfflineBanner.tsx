@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { AppAlert } from "./feedback";
 
-/** Thin bar shown while the browser is offline; API calls will fail until it returns. */
 export function OfflineBanner() {
   const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
 

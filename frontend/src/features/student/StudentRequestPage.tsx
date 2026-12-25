@@ -43,8 +43,7 @@ export function StudentRequestPage() {
   useEffect(() => {
     if (!qrToken) return;
     const controller = new AbortController();
-    // The pickup/return state is per class, so any classmate's activity changes
-    // which requests this student is allowed to make.
+    // Pickup and return state is per class, so classmate activity changes what this student may request.
     fetchMyClass(controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
@@ -65,8 +64,7 @@ export function StudentRequestPage() {
   const capacity = classInfo?.studentCapacity ?? 0;
   const outstanding = Math.max(0, pickedUp - returned);
 
-  // Pickup is open until the class has taken its full quota; it closes once the
-  // class starts returning. Returns are only possible while ompreng are outstanding.
+  // Pickup stays open until the class takes its quota or returns start.
   const canPickup = pickedUp < capacity && returned === 0;
   const canReturn = outstanding > 0;
   const availableTypes: RequestType[] = [];

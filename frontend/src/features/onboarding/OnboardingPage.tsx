@@ -11,12 +11,7 @@ const SWIPE_THRESHOLD = 48;
 const SLIDE_MOTION =
   "transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
-/**
- * First-run intro shown before login. On mobile the photo sits above the copy;
- * from `lg` up it becomes a split layout with the photo on the left and the copy
- * column on the right. Only the photos slide; the copy updates in place. Arrow
- * keys, Escape, swipe and the step rail all navigate.
- */
+// First-run intro, shown before login on any device without the onboarding flag.
 export function OnboardingPage() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
@@ -44,7 +39,7 @@ export function OnboardingPage() {
     setIndex((current) => Math.max(0, current - 1));
   }, []);
 
-  // Keyboard convenience: arrows move between slides, Escape skips the intro.
+  // Arrow keys move between slides and Escape skips the intro.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "ArrowRight") {

@@ -10,6 +10,7 @@ import {
   approveRequest,
   countStaffPendingRequests,
   createRequest,
+  getMyMealStatus,
   getStaffPendingCount,
   listClassRequests,
   listMyRequests,
@@ -21,7 +22,6 @@ const router = Router();
 const idParams = z.object({ id: z.coerce.number().int().positive() });
 
 const createSchema = z.object({
-  // Opaque credential: validated against the stored hash, no client-side format assumed.
   qr_token: z.string().trim().min(1).max(128),
   type: z.enum(["PICKUP", "RETURN"]),
   quantity: z.coerce.number().int().positive().max(10_000).default(1),
@@ -52,17 +52,19 @@ router.get("/mine", requireAuth, requireRole("SISWA", "STAFF_SEKOLAH"), asyncRou
   res.json(await listMyRequests(req.user, listQuery.parse(req.query)));
 }));
 
+router.get("/my-status", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
+  res.json(await getMyMealStatus(req.user));
+}));
+
 router.get("/class", requireAuth, requireRole("SISWA"), asyncRoute(async (req, res) => {
   res.json(await listClassRequests(req.user, listQuery.parse(req.query)));
 }));
 
-// Lightweight count for the navigation badge; the full list stays on /.
 router.get("/pending-count", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json({ count: await getStaffPendingCount(req.user) });
 }));
 
-// Streams only the pending count so the badge updates without refetching the queue.
 router.get("/pending-count/stream", requireAuth, requireRole("STAFF_SEKOLAH"), (req, res) => {
   res.status(200);
   res.set({
@@ -98,7 +100,6 @@ router.get("/pending-count/stream", requireAuth, requireRole("STAFF_SEKOLAH"), (
       select: { qrSession: { select: { expiresAt: true } } },
     });
     if (closed || !next) return;
-    // Wake just after the deadline so the expired request leaves the badge on time.
     const delay = Math.max(50, next.qrSession.expiresAt.getTime() - Date.now() + 50);
     expiryTimer = setTimeout(() => { void refresh(); }, delay);
   };
@@ -115,7 +116,7 @@ router.get("/pending-count/stream", requireAuth, requireRole("STAFF_SEKOLAH"), (
       write(`data: ${await countStaffPendingRequests(user)}\n\n`);
       await scheduleNextExpiry();
     } catch {
-      // Keep the stream open; the next event or heartbeat can retry.
+      // Keep the stream open for the next event.
     } finally {
       refreshing = false;
       if (refreshAgain && !closed) {

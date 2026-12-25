@@ -40,10 +40,15 @@ CLAUDE.md
 
 # Local document backups and Office lock files
 docs/_backup_*/
-docs/product_requirements_document_omprengin.md
 ~$*
 *.drawio.bkp
 *.drawio.dtmp
+
+# Local-only material kept out of the repository
 prototype/
-docs/
+figma/
 .opencode/
+opencode.jsonc
+/data/
+/omprengin_logo/
+/frontend/scripts/

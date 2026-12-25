@@ -7,8 +7,7 @@ import { RedirectIfAuthed, RequireAuth, RequireOnboarding, RootRedirect, Welcome
 import { OnboardingPage } from "../features/onboarding/OnboardingPage";
 import { NotFoundPage } from "./NotFoundPage";
 
-// Feature screens are split per route so the QR scanner (@zxing) and QR renderer
-// (qrcode) only load when a staff or student actually opens those pages.
+// Route-level code splitting keeps the QR scanner and renderer out of the initial bundle.
 const AdminHomePage = lazy(() => import("../features/admin/AdminHomePage").then((m) => ({ default: m.AdminHomePage })));
 const AdminRecapPage = lazy(() => import("../features/admin/AdminRecapPage").then((m) => ({ default: m.AdminRecapPage })));
 const AdminMenuListPage = lazy(() => import("../features/menu/AdminMenuListPage").then((m) => ({ default: m.AdminMenuListPage })));

@@ -15,7 +15,6 @@ router.get("/my-class", requireAuth, requireRole("SISWA"), asyncRoute(async (req
   res.json(await getClassDistribution(req.user));
 }));
 
-// Staff Sekolah and Admin Dapur both read the same recap.
 router.get("/recap", requireAuth, requireRole("STAFF_SEKOLAH", "ADMIN_DAPUR"), asyncRoute(async (req, res) => {
   const query = recapQuery.parse(req.query);
   res.json(await getRecap(query.date, query.class_id));

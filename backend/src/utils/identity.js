@@ -4,7 +4,6 @@ export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 30;
 export const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 
-/** Usernames are the primary login identifier and are always stored lowercase. */
 export const usernameField = z.string()
   .trim()
   .toLowerCase()
@@ -18,7 +17,6 @@ export const usernameField = z.string()
 
 export const emailField = z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(254));
 
-/** Treat an empty form value as null so the profile can clear an email. */
 export const nullableEmailField = z.preprocess(
   (value) => (typeof value === "string" && value.trim() === "" ? null : value),
   emailField.nullable().optional(),

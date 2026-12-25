@@ -14,12 +14,6 @@ const STAFF_SELECT = {
   role: true,
 };
 
-/**
- * Staff directory used when a Staff Sekolah member scans a meal for another
- * staff member: the API requires requester_id, so the scanner needs a way to
- * find it. Read-only and never includes Admin Dapur accounts, who cannot
- * receive school meals.
- */
 router.get("/", requireAuth, requireRole("STAFF_SEKOLAH"), asyncRoute(async (req, res) => {
   const query = z.object({
     q: z.string().trim().max(100).optional(),

@@ -7,12 +7,12 @@ const JAKARTA_DATE = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** Today's date in Asia/Jakarta as YYYY-MM-DD. */
 export function jakartaToday() {
+  // [uiux-override] temporary hook for UI screenshot capture; removed after use.
+  if (process.env.UIUX_FAKE_TODAY) return process.env.UIUX_FAKE_TODAY;
   return JAKARTA_DATE.format(new Date());
 }
 
-/** Parses YYYY-MM-DD into a UTC-midnight Date, which is how Prisma stores @db.Date values. */
 export function parseDateOnly(value, field = "date") {
   const parsed = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
     ? new Date(`${value}T00:00:00.000Z`)
@@ -28,7 +28,6 @@ export function todayDate() {
   return parseDateOnly(jakartaToday());
 }
 
-/** The instant a YYYY-MM-DD day starts in Asia/Jakarta (UTC+7, no DST). */
 export function jakartaStartOfDay(value) {
   return new Date(`${value}T00:00:00.000+07:00`);
 }

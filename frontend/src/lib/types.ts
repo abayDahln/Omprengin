@@ -37,7 +37,7 @@ export type LogisticsStatus =
   | "arrived"
   | "containers_returned";
 
-/** Decimal nutrition fields arrive as strings; totalProduced is a number. */
+// Decimal nutrition fields arrive as strings; totalProduced is a number.
 export interface Menu {
   id: number;
   date: string;
@@ -121,7 +121,7 @@ export interface QrSessionInfo {
   generatedBy: number;
   date: string;
   expiresAt: string;
-  /** Raw token, returned only when the session is generated. */
+  // Raw token, returned only when the session is generated.
   token: string;
 }
 

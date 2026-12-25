@@ -7,10 +7,7 @@ const MAX_PULL = 88;
 const RESISTANCE = 0.5;
 const INDICATOR_HEIGHT = 44;
 
-/**
- * Touch-only pull-to-refresh. It owns the gesture only while the page is at the
- * very top and the finger moves down, so normal scrolling stays untouched.
- */
+// Touch-only pull-to-refresh; the gesture only starts at the very top of the page.
 export function PullToRefresh({
   onRefresh,
   refreshing,

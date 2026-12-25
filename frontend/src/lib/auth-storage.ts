@@ -21,11 +21,7 @@ export function clearSession(): void {
   localStorage.removeItem(USER_KEY);
 }
 
-/**
- * Restores the stored session, dropping it when the JWT has expired or the
- * stored payload is unusable. The token stays in localStorage for the MVP; see
- * the frontend README for the trade-off.
- */
+// Restores the stored session, dropping it when the JWT has expired.
 export function readSession(): Session | null {
   const token = readToken();
   const rawUser = localStorage.getItem(USER_KEY);
@@ -52,7 +48,7 @@ function isUser(value: unknown): value is User {
     && (user.role === "ADMIN_DAPUR" || user.role === "STAFF_SEKOLAH" || user.role === "SISWA");
 }
 
-/** Reads the JWT exp claim; an unreadable token counts as expired. */
+// Reads the JWT exp claim; an unreadable token counts as expired.
 function isExpired(token: string): boolean {
   const payload = token.split(".")[1];
   if (!payload) return true;

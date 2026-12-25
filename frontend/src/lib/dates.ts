@@ -1,7 +1,6 @@
 const JAKARTA = "Asia/Jakarta";
 
-// Intl formatters are expensive to construct. Reusing one per format keeps long
-// lists (recap, history) fast instead of building a formatter for every row.
+// Reuse one Intl formatter per format; building one per row is slow on long lists.
 const JAKARTA_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: JAKARTA,
   year: "numeric",
@@ -46,7 +45,7 @@ const JAKARTA_DATETIME = new Intl.DateTimeFormat("id-ID", {
   timeStyle: "short",
 });
 
-/** The backend treats "today" as Asia/Jakarta, so the UI must agree. */
+// The backend treats "today" as Asia/Jakarta, so the UI must agree.
 export function jakartaToday(): string {
   // en-CA formats as YYYY-MM-DD.
   return JAKARTA_DATE.format(new Date());
@@ -60,14 +59,14 @@ export function formatDateMedium(value: Date | string): string {
   return JAKARTA_DATE_MEDIUM.format(typeof value === "string" ? new Date(value) : value);
 }
 
-/** Value for <input type="datetime-local"> showing an ISO instant in Jakarta time. */
+// Value for <input type="datetime-local"> showing an ISO instant in Jakarta time.
 export function toJakartaInput(iso: string): string {
   const parts = JAKARTA_INPUT.formatToParts(new Date(iso));
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
 }
 
-/** Interprets a datetime-local value as Asia/Jakarta wall time (UTC+7, no DST). */
+// Interprets a datetime-local value as Asia/Jakarta wall time (UTC+7, no DST).
 export function fromJakartaInput(value: string): string {
   const withSeconds = value.length === 16 ? `${value}:00` : value;
   return `${withSeconds}+07:00`;

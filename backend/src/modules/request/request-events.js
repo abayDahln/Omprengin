@@ -5,7 +5,6 @@ emitter.setMaxListeners(0);
 
 const REQUESTS_CHANGED = "requests-changed";
 
-/** Tells open badge streams to re-read today's pending count. */
 export function notifyRequestsChanged() {
   emitter.emit(REQUESTS_CHANGED);
 }

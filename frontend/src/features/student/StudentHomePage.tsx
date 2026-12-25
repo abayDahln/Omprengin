@@ -197,7 +197,6 @@ export function StudentHomePage() {
   }, [loadActivities, loadClass, loadMenu, loadPending]);
 
   useEffect(() => {
-    // Initial state is already "loading"; a silent load avoids a redundant state write in the effect.
     void loadAll(true);
     return () => {
       controllers.current.forEach((controller) => controller.abort());

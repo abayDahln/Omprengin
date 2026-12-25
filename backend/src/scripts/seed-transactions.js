@@ -1,14 +1,6 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { prisma } from "../config/database.js";
 
-/**
- * Fills the database with realistic-looking MBG history: daily menus, QR sessions,
- * class and staff distributions, distribution requests, and their logs.
- *
- * Weekdays only, and today is left empty so the normal admin flow still starts clean.
- * Safe to run more than once: the seeded date range is cleared before it is rebuilt.
- */
-
 const DAYS_BACK = 45;
 
 const MENU_ITEMS = [
@@ -79,7 +71,6 @@ export async function seedTransactions() {
   const to = addDays(todayUtc(), -1);
   const from = addDays(to, -DAYS_BACK);
 
-  // Rebuild the range so the script can be rerun without piling up duplicates.
   await prisma.distributionLog.deleteMany({ where: { distribution: { date: { gte: from, lte: to } } } });
   await prisma.distributionRequest.deleteMany({ where: { qrSession: { date: { gte: from, lte: to } } } });
   await prisma.distribution.deleteMany({ where: { date: { gte: from, lte: to } } });
@@ -156,7 +147,6 @@ export async function seedTransactions() {
         select: { id: true },
       });
 
-      // Pickup request: approved, and its log.
       const pickupSessionId = await qrSession(pickupStaff, date);
       const pickupRequest = await prisma.distributionRequest.create({
         data: {
@@ -187,7 +177,6 @@ export async function seedTransactions() {
       requestCount += 1;
       logCount += 1;
 
-      // Return request when anything came back.
       if (returnedQty > 0) {
         const returnSessionId = await qrSession(returnStaff, date);
         const returnRequest = await prisma.distributionRequest.create({
@@ -228,7 +217,6 @@ export async function seedTransactions() {
         data: { totalPickedUp: pickupQty, totalReturned: returnedQty, status },
       });
 
-      // A few pending or rejected requests keep the staff queue realistic.
       if (Math.random() < 0.12) {
         const pendingSessionId = await qrSession(pickupStaff, date);
         await prisma.distributionRequest.create({
@@ -266,7 +254,6 @@ export async function seedTransactions() {
       }
     }
 
-    // Staff meals: one distribution per staff member per day.
     for (const member of staff) {
       const returned = Math.random() < 0.7 ? 1 : 0;
       const distribution = await prisma.distribution.create({
