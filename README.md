@@ -75,8 +75,6 @@ npm run dev               # http://localhost:5000
   - Siswa: `eka` (10 RPL), `andi` (10 AKL 1), dan 43 siswa lain; daftar lengkap ada di `backend/src/scripts/data/user-data.mjs`
   - Password semua akun demo: `12345678`
 
-Catatan: `npm run db:seed` adalah seed minimal terpisah (5 staff `staff-1` sampai `staff-5`, 1 siswa per kelas dengan username `kelas-<nama-kelas>`, password `Omprengin123!`). Untuk akun yang sesuai daftar di atas, cukup jalankan `npm run db:seed:users`.
-
 ### Frontend
 
 Backend harus berjalan lebih dulu di `http://localhost:5000`.
