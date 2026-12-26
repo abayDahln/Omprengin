@@ -13,7 +13,7 @@ Omprengin adalah aplikasi web mobile-first (PWA) untuk mencatat pengambilan dan 
 | [`backend/`](backend/) | REST API modular per fitur (`backend/src/modules/`): Node.js 24, Express 5, Prisma 7, PostgreSQL |
 | [`frontend/`](frontend/) | Web app mobile-first + PWA: Vite + React + TypeScript + Tailwind (Fase 1–6 selesai) |
 | [`e2e/`](e2e/) | Smoke test headless Chrome untuk alur Admin, Staff, dan Siswa (`node e2e/run.mjs`) |
-| [`docs/`](docs/) | PRD ([`product_requirements_document_omprengin.md`](docs/product_requirements_document_omprengin.md)) dan diagram ([`Omprengin_Diagram.drawio`](docs/diagrams/Omprengin_Diagram.drawio)) |
+| [`docs/`](docs/) | PRD ([`product_requirements_document_omprengin.md`](docs/product_requirements_document_omprengin.md)) dan diagram ([`use_case_diagram_omprengin.drawio`](docs/use_case_diagram_omprengin.drawio)) |
 
 Setiap fitur backend punya folder sendiri di `backend/src/modules/`. Fitur dengan logika bisnis memisahkan `*.routes.js` (validasi HTTP) dan `*.service.js` (domain + akses Prisma); modul tipis cukup berisi `*.routes.js`.
 
@@ -33,7 +33,7 @@ Untuk respons yang diterima siswa, data orang terkait (requester, pemindai, dan 
 
 Dengan backend (`:5000`) dan frontend (`:5173`) berjalan, jalankan `node e2e/run.mjs` dari root repo. Skrip membuat kelas dan siswa sementara, menguji alur Admin Dapur, Staff Sekolah, dan Siswa lewat UI, lalu menghapus semua data yang dibuatnya. Menu hari ini hanya dibuat bila belum ada, dan hanya dihapus bila dibuat oleh skrip. Screenshot kegagalan ditulis ke `e2e/artifacts/failure.png`.
 
-Registrasi publik hanya untuk **Siswa**, wajib memilih `class_id` yang sudah ada, dan wajib membuat `username`; email tidak diminta saat registrasi. Email opsional bisa ditambahkan atau diubah sendiri lewat `PATCH /api/auth/me`. Login bisa memakai username atau email. Tidak ada registrasi publik untuk staff/admin dan tidak ada API pengelolaan akun staff. Akun staff/admin dibuat lewat `npm run user:create` atau `npm run db:seed`; password 8–128 karakter. Ganti password atau logout mencabut semua token lama akun tersebut.
+Registrasi publik hanya untuk **Siswa**, wajib memilih `class_id` yang sudah ada, dan wajib membuat `username`; email tidak diminta saat registrasi. Email opsional bisa ditambahkan atau diubah sendiri lewat `PATCH /api/auth/me`. Login bisa memakai username atau email. Tidak ada registrasi publik untuk staff/admin dan tidak ada API pengelolaan akun staff. Akun staff/admin dibuat lewat `npm run user:create`, `npm run db:seed`, atau `npm run db:seed:users`; password 8–128 karakter. Ganti password atau logout mencabut semua token lama akun tersebut.
 
 ## Alur harian
 
@@ -61,17 +61,21 @@ cd backend
 cp .env.example .env      # isi DATABASE_URL dan JWT_SECRET (min. 32 karakter)
 npm install
 npm run db:deploy         # terapkan migration ke database
-npm run db:seed           # 21 kelas + 1 admin dapur + 5 staff + 21 siswa demo
+npm run db:seed:users     # 21 kelas + 1 admin dapur + 8 staff + 45 siswa demo
+npm run db:seed:menu      # 12 menu bergizi + foto dari backend/seed-assets/menus
+npm run db:seed:distributions  # opsional: riwayat distribusi 16-23 Des 2026
 npm run dev               # http://localhost:5000
 ```
 
 - Health check: `GET http://localhost:5000/api/health` (liveness) dan `GET http://localhost:5000/api/health/ready` (termasuk cek database)
 - Dokumentasi API (Swagger): `http://localhost:5000/swagger`
-- Akun demo (username atau email bisa dipakai untuk login):
+- Akun demo hasil `db:seed:users` (username atau email bisa dipakai untuk login):
   - Admin Dapur: `admin` / `admin@omprengin.local`
-  - Staff Sekolah: `staff-1` sampai `staff-5` / `staff-1@omprengin.local` sampai `staff-5@omprengin.local`
-  - Siswa: `kelas-10-rpl` / `kelas-10-rpl@omprengin.local` (pola `kelas-<nama-kelas>`)
-  - Password semua akun demo: `Omprengin123!`
+  - Staff Sekolah: `wawan`, `dedi`, `dika`, `haikal`, `fajri`, `rina`, `siti`, `bayu` (email `<username>@omprengin.local`)
+  - Siswa: `eka` (10 RPL), `andi` (10 AKL 1), dan 43 siswa lain; daftar lengkap ada di `backend/src/scripts/data/user-data.mjs`
+  - Password semua akun demo: `12345678`
+
+Catatan: `npm run db:seed` adalah seed minimal terpisah (5 staff `staff-1` sampai `staff-5`, 1 siswa per kelas dengan username `kelas-<nama-kelas>`, password `Omprengin123!`). Untuk akun yang sesuai daftar di atas, cukup jalankan `npm run db:seed:users`.
 
 ### Frontend
 
